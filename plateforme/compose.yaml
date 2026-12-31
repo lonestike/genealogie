@@ -1,0 +1,38 @@
+# Tout le site : base, application, HTTPS automatique, sauvegarde quotidienne.
+services:
+  base:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: genealogie
+      POSTGRES_USER: genealogie
+      POSTGRES_PASSWORD: ${MOT_DE_PASSE_BASE:?lancez installer.sh}
+    volumes: [base:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U genealogie"]
+      interval: 5s
+      retries: 20
+  site:
+    build: .
+    restart: unless-stopped
+    depends_on: {base: {condition: service_healthy}}
+    environment:
+      DATABASE_URL: postgresql://genealogie:${MOT_DE_PASSE_BASE}@base/genealogie
+      SITE_URL: https://${DOMAINE:?lancez installer.sh}
+    mem_limit: 512m
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [site]
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAINE} --to site:8000
+    volumes: [certificats:/data]
+  sauvegarde:                       # une copie par jour dans ./sauvegardes ; le fichier du même jour du mois est remplacé
+    build: ./sauvegarde
+    restart: unless-stopped
+    depends_on: {site: {condition: service_healthy}}
+    environment: {PGHOST: base, PGUSER: genealogie, PGPASSWORD: "${MOT_DE_PASSE_BASE}", PGDATABASE: genealogie}
+    volumes: ["./sauvegardes:/sauvegardes"]
+volumes:
+  base:
+  certificats:

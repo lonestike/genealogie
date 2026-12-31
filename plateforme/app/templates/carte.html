@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block tete %}<script src="/static/carte.js" defer></script>{% endblock %}
+{% block corps %}
+<main class="atlas" data-membre="{{ 1 if moi else 0 }}">
+<section class="fond" aria-label="Carte des communes">
+<svg id="carte" role="img" aria-label="Carte de l'avancement par commune. La même information est dans la liste des communes."></svg>
+<div class="zoom"><button type="button" id="plus" aria-label="Agrandir">+</button><button type="button" id="moins" aria-label="Réduire">−</button></div>
+<p id="bulle" hidden></p>
+</section>
+<aside>
+<h1>Où en est chaque commune</h1>
+<div id="legende" class="legende" role="group" aria-label="Filtrer par état"></div>
+<label class="champ">Chercher une commune<input id="cherche" type="search" autocomplete="off" placeholder="Mestry"></label>
+<div id="choix" hidden>
+<h2>Région choisie</h2>
+<ul id="puces" class="puces"></ul>
+<form method="post" action="/region">
+<input type="hidden" name="communes" id="codes">
+<label class="case"><input type="checkbox" name="voisines" id="voisines" value="1" checked> Ajouter les communes voisines <span id="nvois"></span></label>
+{% if moi %}<button class="fort">Confier cette région à mon agent</button>
+{% else %}<p><a href="/connexion">Connectez-vous</a> pour confier cette région à votre agent.</p>{% endif %}
+</form>
+</div>
+<p id="compte" class="doux" aria-live="polite">Chargement de la carte…</p>
+<ul id="liste" class="liste"></ul>
+</aside>
+</main>
+{% endblock %}

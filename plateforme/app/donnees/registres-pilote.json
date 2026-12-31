@@ -1,0 +1,146 @@
+[
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/910gf62svlwn",
+  "kind": "census",
+  "title": "Recensements 1836-1906",
+  "year_from": 1836,
+  "year_to": 1906,
+  "credit": "Archives du Calvados (AD14), Mestry, 1836-1906, ark:/52329/910gf62svlwn"
+ },
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/b6m2fwlcvs8j",
+  "kind": "civil",
+  "title": "État civil 1844-1874",
+  "year_from": 1844,
+  "year_to": 1874,
+  "credit": "Archives du Calvados (AD14), Mestry, 1844-1874, ark:/52329/b6m2fwlcvs8j"
+ },
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/sb36pg5dzk4l",
+  "kind": "civil",
+  "title": "État civil 1875-1895",
+  "year_from": 1875,
+  "year_to": 1895,
+  "credit": "Archives du Calvados (AD14), Mestry, 1875-1895, ark:/52329/sb36pg5dzk4l"
+ },
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/49qz85jnc7b3",
+  "kind": "civil",
+  "title": "État civil 1896-1900",
+  "year_from": 1896,
+  "year_to": 1900,
+  "credit": "Archives du Calvados (AD14), Mestry, 1896-1900, ark:/52329/49qz85jnc7b3"
+ },
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/d36zmwgrpbq9",
+  "kind": "index",
+  "title": "Tables décennales 1792-1862",
+  "year_from": 1792,
+  "year_to": 1862,
+  "credit": "Archives du Calvados (AD14), Mestry, 1792-1862, ark:/52329/d36zmwgrpbq9"
+ },
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/m6fsqbw7hlgr",
+  "kind": "index",
+  "title": "Tables décennales 1863-1892",
+  "year_from": 1863,
+  "year_to": 1892,
+  "credit": "Archives du Calvados (AD14), Mestry, 1863-1892, ark:/52329/m6fsqbw7hlgr"
+ },
+ {
+  "commune": "14428",
+  "url": "https://archives.calvados.fr/ark:/52329/1j93svlzg7c2",
+  "kind": "index",
+  "title": "Tables décennales 1893-1902",
+  "year_from": 1893,
+  "year_to": 1902,
+  "credit": "Archives du Calvados (AD14), Mestry, 1893-1902, ark:/52329/1j93svlzg7c2"
+ },
+ {
+  "commune": "14142",
+  "url": "https://archives.calvados.fr/ark:/52329/hm7jdkl8fp91",
+  "kind": "census",
+  "title": "Recensements 1836-1906",
+  "year_from": 1836,
+  "year_to": 1906,
+  "credit": "Archives du Calvados (AD14), Castilly, 1836-1906, ark:/52329/hm7jdkl8fp91"
+ },
+ {
+  "commune": "14481",
+  "url": "https://archives.calvados.fr/ark:/52329/0f3jwv5bmgz1",
+  "kind": "census",
+  "title": "Recensements 1836-1906",
+  "year_from": 1836,
+  "year_to": 1906,
+  "credit": "Archives du Calvados (AD14), Les Oubeaux, 1836-1906, ark:/52329/0f3jwv5bmgz1"
+ },
+ {
+  "commune": "14142",
+  "url": "https://archives.calvados.fr/ark:/52329/8ch1q74xp9rd",
+  "kind": "index",
+  "title": "Tables décennales 1893-1902",
+  "year_from": 1893,
+  "year_to": 1902,
+  "credit": "Archives du Calvados (AD14), Castilly, 1893-1902, ark:/52329/8ch1q74xp9rd"
+ },
+ {
+  "commune": "14142",
+  "url": "https://archives.calvados.fr/ark:/52329/523t1w8r7pkc",
+  "kind": "index",
+  "title": "Tables décennales 1903-1912",
+  "year_from": 1903,
+  "year_to": 1912,
+  "credit": "Archives du Calvados (AD14), Castilly, 1903-1912, ark:/52329/523t1w8r7pkc"
+ },
+ {
+  "commune": "14481",
+  "url": "https://archives.calvados.fr/ark:/52329/9cjxfz8qrklv",
+  "kind": "index",
+  "title": "Tables décennales 1893-1902",
+  "year_from": 1893,
+  "year_to": 1902,
+  "credit": "Archives du Calvados (AD14), Les Oubeaux, 1893-1902, ark:/52329/9cjxfz8qrklv"
+ },
+ {
+  "commune": "14481",
+  "url": "https://archives.calvados.fr/ark:/52329/26b9s38lrqwz",
+  "kind": "index",
+  "title": "Tables décennales 1903-1912",
+  "year_from": 1903,
+  "year_to": 1912,
+  "credit": "Archives du Calvados (AD14), Les Oubeaux, 1903-1912, ark:/52329/26b9s38lrqwz"
+ },
+ {
+  "commune": "14142",
+  "url": "https://archives.calvados.fr/ark:/52329/sj73bxwkhc9q",
+  "kind": "civil",
+  "title": "État civil 1853-1866",
+  "year_from": 1853,
+  "year_to": 1866,
+  "credit": "Archives du Calvados (AD14), Castilly, 1853-1866, ark:/52329/sj73bxwkhc9q"
+ },
+ {
+  "commune": "14142",
+  "url": "https://archives.calvados.fr/ark:/52329/cmnhpgkzfts9",
+  "kind": "civil",
+  "title": "État civil 1867-1874",
+  "year_from": 1867,
+  "year_to": 1874,
+  "credit": "Archives du Calvados (AD14), Castilly, 1867-1874, ark:/52329/cmnhpgkzfts9"
+ },
+ {
+  "commune": "14142",
+  "url": "https://archives.calvados.fr/ark:/52329/5hpwj1vgrmbx",
+  "kind": "civil",
+  "title": "État civil 1875-1896",
+  "year_from": 1875,
+  "year_to": 1896,
+  "credit": "Archives du Calvados (AD14), Castilly, 1875-1896, ark:/52329/5hpwj1vgrmbx"
+ }
+]

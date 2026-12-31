@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titre %}{{ l.name }}, lot {{ l.id }}{% endblock %}
+{% block contenu %}
+<p><a href="/commune/{{ l.commune }}">{{ l.name }}</a></p>
+<h1>{% if l.register_id %}{{ l.title }}, vues {{ l.view_from }} à {{ l.view_to }}{% else %}Inventaire des registres{% endif %} <span class="etape {{ l.stage }}">{{ ETAPES[l.stage] }}</span></h1>
+{% if l.url %}<p><a href="{{ l.url }}" rel="noopener noreferrer" target="_blank">Ouvrir le registre aux archives</a> <span class="doux">{{ l.credit }}</span></p>{% endif %}
+{% if l.pris %}<p>Réservé par {{ l.par }} jusqu'au {{ l.leased_until|quand }}.</p>{% endif %}
+{% if l.stage == "validated" %}<p>Validé le {{ l.validated_at|quand }} par {{ l.validated_how }} ({{ l.valide_par }}).</p>{% endif %}
+
+{% if diffs %}
+<h2>{{ diffs|length }} désaccord{{ "s" if diffs|length > 1 }} entre les deux lectures</h2>
+{% if l.stage == "arbitration" %}<p>Regardez l'image pour chaque ligne, puis choisissez.</p>{% endif %}
+<form method="post" action="/lot/{{ l.id }}/trancher">
+{% for d in diffs %}
+<fieldset class="diff"{% if l.stage != "arbitration" %} disabled{% endif %}>
+<legend>{{ d.label }}</legend>
+{% if d.page %}<a href="{{ d.page }}" rel="noopener noreferrer" target="_blank">Voir l'image</a>{% endif %}
+{% macro choix(v, t) %}<label class="case"><input type="radio" name="choix-{{ d.id }}" value="{{ v }}" required{% if d.choice == v %} checked{% endif %}> <span>{{ t }}</span></label>{% endmacro %}
+{% if d.op.kind == "field" %}
+{{ choix("a", "A : " ~ (d.op.texte_a or d.op.a)|resume) }}
+{{ choix("b", "B : " ~ (d.op.texte_b or d.op.b)|resume) }}
+{% elif d.op.kind == "only_a" %}
+{{ choix("a", "Garder : " ~ d.op.a|resume) }}
+{{ choix("b", "Retirer : absent de l'image") }}
+{% else %}
+{{ choix("a", "Ne pas ajouter : absent de l'image") }}
+{{ choix("b", "Ajouter : " ~ d.op.b|resume) }}
+{% endif %}
+{% if "autre" in d.choix %}{{ choix("autre", "Autre lecture :") }}<input name="valeur-{{ d.id }}" value="{{ d.value or '' }}" aria-label="Autre lecture">{% endif %}
+{% if "illisible" in d.choix %}{{ choix("illisible", "Illisible") }}{% endif %}
+</fieldset>
+{% endfor %}
+{% if l.stage == "arbitration" and juge %}<button class="fort">Enregistrer les décisions et valider</button>{% endif %}
+</form>
+{% elif n_diffs %}<p>{{ n_diffs }} désaccords à trancher par un validateur ou par l'agent d'une troisième personne.</p>{% endif %}
+
+{% if juge and l.stage == "second_reading" %}
+<div class="actions"><form method="post" action="/lot/{{ l.id }}/valider"><button class="fort">J'ai comparé à l'image : valider</button></form>
+<p class="doux">Sinon, l'agent d'une deuxième personne le relira sans voir cette lecture.</p></div>
+{% endif %}
+{% if l.stage == "second_reading" and not texte %}<p>Une première lecture existe. Elle reste cachée jusqu'à la contre-lecture, pour que celle-ci se fasse en aveugle.</p>{% endif %}
+
+{% if texte %}
+<h2>{{ "Version validée" if l.result else "Lecture à contrôler" }}</h2>
+{% if texte.registers is defined %}
+<div class="defile"><table><thead><tr><th>Registre</th><th>Type</th><th>Années</th><th>Vues</th></tr></thead><tbody>
+{% for r in texte.registers %}<tr><td><a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.title }}</a></td><td>{{ GENRES[r.kind] }}</td><td>{{ r.year_from }}-{{ r.year_to }}</td><td>{{ r.n_views }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}{% for v in texte.views %}
+<h3>Vue {{ v.view }}{% if v.state != "lue" %} : {{ v.state }}{% endif %}{% if v.page_url %} <a href="{{ v.page_url }}" rel="noopener noreferrer" target="_blank">image</a>{% endif %}</h3>
+{% for f in v.records %}
+<div class="fiche"><p><b>{{ TYPES[f.type]|capitalize }}</b> {{ "n° " ~ f.number if f.number }} {{ f.date }} {{ f.place }}{% if f.margin_notes %} <span class="doux">En marge : {{ f.margin_notes }}</span>{% endif %}</p>
+<div class="defile"><table><thead><tr><th>Nom</th><th>Prénom</th><th>Âge ou naissance</th><th>Mention du registre</th><th>Métier</th><th>Lieu de naissance</th><th>Douteux</th></tr></thead><tbody>
+{% for p in f.persons %}<tr><td>{{ p.surname }}</td><td>{{ p.given }}</td><td>{{ p.age or p.birth_date }}</td><td>{{ p.mention or p.role }}</td><td>{{ p.occupation }}</td><td>{{ p.birth_place }}</td><td>{{ p.uncertain|join(", ") }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if f.relations %}{% set n = dict() %}{% for p in f.persons %}{% set _ = n.update({p.ref: nom(p)}) %}{% endfor %}<p class="doux">{% for r in f.relations %}{{ n[r.a] }} {{ LIENS[r.type] }} {{ n[r.b] }}{{ " ; " if not loop.last }}{% endfor %}</p>{% endif %}
+</div>
+{% endfor %}{% endfor %}{% endif %}
+{% endif %}
+
+{% if juge and l.stage != "reading" %}
+<details><summary>Renvoyer ce lot à lire</summary>
+<form method="post" action="/lot/{{ l.id }}/renvoyer"><label class="champ">Raison<input name="raison" required maxlength="500"></label><button>Renvoyer</button></form>
+<p class="doux">Les lectures actuelles sont écartées, mais gardées dans l'historique.</p></details>
+{% endif %}
+<h2>Historique</h2>
+<ul class="histoire">{% for e in historique %}<li>{{ e.at|quand }} : {{ e.action }}{% if e.name %}, {{ e.name }}{% endif %}{% if e.detail %} ({{ e.detail }}){% endif %}</li>{% else %}<li>Rien pour l'instant.</li>{% endfor %}</ul>
+{% endblock %}

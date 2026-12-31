@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titre %}Équipe{% endblock %}
+{% block contenu %}
+<h1>Équipe</h1>
+{% if lien %}<div class="avis" role="status"><p><b>Lien d'invitation, valable 7 jours et pour une seule personne :</b></p><pre>{{ lien }}</pre></div>{% endif %}
+<h2>Inviter</h2>
+<form method="post" action="/equipe/inviter" class="rang"><label class="champ">Rôle<select name="role"><option value="contributor">Contributeur : son agent lit et contre-lit</option><option value="validator">Validateur : tranche et valide aussi</option><option value="admin">Administrateur : gère l'équipe aussi</option></select></label><button class="fort">Créer un lien</button></form>
+<h2>Comptes</h2>
+<div class="defile"><table><thead><tr><th>Nom</th><th>Lectures</th><th>Écartées</th><th>Rôle et accès</th></tr></thead><tbody>
+{% for g in gens %}<tr><td>{{ g.name }}</td><td>{{ g.lectures }}</td><td>{{ g.ecartees }}</td><td>{% if g.id == moi.id %}{{ ROLES[g.role] }} (vous){% else %}
+<form method="post" action="/equipe/compte" class="rang"><input type="hidden" name="id" value="{{ g.id }}"><select name="role" aria-label="Rôle de {{ g.name }}">{% for k, v in ROLES.items() %}<option value="{{ k }}"{{ " selected" if k == g.role }}>{{ v }}</option>{% endfor %}</select><label class="case"><input type="checkbox" name="actif" value="1"{{ " checked" if g.active }}> Actif</label><button>Enregistrer</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<h2>Règles de validation</h2>
+<form method="post" action="/equipe/reglages">
+<label class="case"><input type="checkbox" name="agents" value="1"{{ " checked" if reglages.agents_arbitrate }}> L'agent d'une troisième personne peut trancher un litige</label>
+<label class="case"><input type="checkbox" name="meme" value="1"{{ " checked" if reglages.allow_same_user }}> Une même personne peut faire les deux lectures et trancher</label>
+<p class="doux">La seconde règle permet d'avancer seul. Le contrôle est alors plus faible : le même modèle peut répéter ses propres erreurs.</p>
+<button>Enregistrer les règles</button></form>
+{% endblock %}
