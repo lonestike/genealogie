@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# readings and people never go into this public repository
+*.db
+*.db-*
+*.sqlite*
+*.jpg
+*.jpeg
+*.png
