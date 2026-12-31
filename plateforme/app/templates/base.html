@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block titre %}Registres du Calvados{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="/static/icone.svg">
+{% block tete %}{% endblock %}
+</head>
+<body>
+<header>
+<a class="marque" href="/">Registres du Calvados</a>
+<nav aria-label="Navigation principale">
+{% macro lien(u, t) %}<a href="{{ u }}"{% if request.url.path == u %} aria-current="page"{% endif %}>{{ t }}</a>{% endmacro %}
+{{ lien("/", "Carte") }}
+{% if moi %}
+{{ lien("/a-valider", "À valider") }}
+{{ lien("/agent", "Mon agent") }}
+{% if moi.role == "admin" %}{{ lien("/equipe", "Équipe") }}{% endif %}
+<form method="post" action="/deconnexion"><button class="lien">Se déconnecter ({{ moi.name }})</button></form>
+{% else %}{{ lien("/connexion", "Se connecter") }}{% endif %}
+</nav>
+</header>
+{% block corps %}<main class="page">{% block contenu %}{% endblock %}</main>{% endblock %}
+</body>
+</html>
