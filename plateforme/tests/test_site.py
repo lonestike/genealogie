@@ -197,7 +197,8 @@ def test_demelage_par_le_reseau(site, gens):
     m, a = client(site, gens["Anne"]), client(site, gens["Admin"])
     page = m.get(f"/personne/{i}").text
     assert "vue-1" in page and "maison 4" in page and "en désaccord" in page and f"""<a href="/personne/{mention("Octavie", "1886")["id"]}">Octavie Tourval</a>""" in page and "2 mars 1886" in page
-    assert "Zélie Brécourt" in m.get("/personnes?q=brecourt").text and "2 documents" in m.get("/personnes?commune=Vouilly").text
+    assert "À vérifier" in page and "Vue compacte" in page and "Arbre graphique" in page and "Arbre familial" in page and "Contrôlée" in page and "pastille" in page
+    assert "Zélie Brécourt" in m.get("/personnes?q=brecourt").text and "2 documents" in m.get("/personnes?commune=Vouilly").text and "contrôlé" in m.get("/personnes?commune=Vouilly").text
     assert "personnes reconstituées" in m.get("/commune/14763").text
     with db.tx() as c:
         lien = c.execute("SELECT id FROM links WHERE decided_by = 'agents'").fetchone()["id"]

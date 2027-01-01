@@ -73,6 +73,45 @@ def test_la_fiche_cite_chaque_source_et_garde_la_contradiction(gens):
     assert [x["nom"] for x in demelage.chercher("zelie brecourt")] == ["Zélie Brécourt"]
 
 
+def test_etat_personne_est_recalcule_depuis_les_documents():
+    doc = lambda lot, annee, douteux=(): dict(naissance="", annee=annee, douteux=list(douteux), source=dict(lot=lot))
+    assert demelage.etat_personne([doc(1, 1900)])["etat"] == "etablie"
+    assert demelage.etat_personne([doc(1, 1900), doc(None, 1901)])["etat"] == "partielle"
+    assert demelage.etat_personne([doc(1, 1900), doc(1, 1910)])["etat"] == "a_verifier"
+    etat = demelage.etat_personne([doc(1, 1900), doc(None, 1910, ("age",))], 2)
+    assert (etat["etat"], etat["controles"], etat["non_controles"], etat["douteux"], etat["doutes"]) == ("a_confirmer", 1, 1, 1, 2)
+    assert len(etat["alertes"]) == 4
+
+
+def test_fiche_arbre_fratrie_et_validation(gens):
+    famille()
+    deposer(9, [acte("household", "1901", [p("p1", "Anselme", "Tourval", sex="M", birth_date="1855"), p("p2", "Zélie", "Brécourt", sex="F", birth_date="1882"),
+                                          p("p3", "Octavie", "Tourval", sex="F", birth_date="1886"), p("p4", "Basile", "Tourval", sex="M", birth_date="1890")],
+                     COUPLE + [("p4", "child_of", "p1"), ("p4", "child_of", "p2")], house="4")])
+    demelage.calculer()
+    f = demelage.fiche(mention("Octavie", "1901")["id"])
+    assert f["validation"]["etat"] == "etablie" and f["validation"]["controles"] == len(f["documents"])
+    assert [g["nom"] for g in f["famille"]["Frères et sœurs"]] == ["Basile Tourval"]
+    assert set(f["famille"]["Frères et sœurs"][0]["parents_communs"]) == {"Anselme Tourval", "Zélie Brécourt"}
+    assert f["famille"]["Frères et sœurs"][0]["etat"] == "etablie"
+    assert [g["nom"] for g in f["plan"]] == ["Anselme Tourval", "Zélie Brécourt"]
+    assert f["plan"][0]["suite"][0].get("centre") and [g["nom"] for g in f["plan"][0]["suite"]] == ["Octavie Tourval", "Basile Tourval"]
+    a = demelage.fiche(mention("Anselme", "1901")["id"])
+    assert {g["nom"] for g in a["descendance"]} == {"Octavie Tourval", "Basile Tourval"}
+    assert a["descendance"][0]["controles"] >= 1
+    z = demelage.fiche(mention("Zélie", "1906")["id"])
+    assert (z["validation"]["etat"], z["validation"]["controles"], z["validation"]["desaccord"]) == ("a_verifier", len(z["documents"]), True)
+    assert {g["nom"] for g in z["descendance"]} == {"Octavie Tourval", "Basile Tourval"}
+
+
+def test_fiche_validation_partielle_sur_lecture_importee(gens):
+    with db.tx() as c:
+        demelage.importer(c, extrait(acte("household", "1901", [p("p1", "Gatien", "Marolles", sex="M", age="48")], house="2")))
+    demelage.calculer()
+    f = demelage.fiche(mention("Gatien", "1901")["id"])
+    assert (f["validation"]["etat"], f["validation"]["non_controles"], f["validation"]["docs_non_controles"]) == ("partielle", 1, [1])
+
+
 def test_deux_avis_concordants_relient(gens):
     doute()
     (l,) = liens()

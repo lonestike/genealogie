@@ -26,14 +26,14 @@
           {% if n.centre %}
           <div class="arbre-carte arbre-carte-centre">
             <strong>{{ n.nom }}</strong>
-            {% if n.naissance %}<small>{{ n.naissance|jour }}</small>{% endif %}
+            {% if n.naissance or n.etat %}<small>{% if n.naissance %}{{ n.naissance|jour }}{% endif %}{% if n.etat %} <span class="pastille {{ n.etat }}" role="img" aria-label="{{ ETATS_PERSONNE[n.etat] }}" title="{{ ETATS_PERSONNE[n.etat] }}"></span>{% endif %}{% if n.documents %} · {{ n.documents }} doc. ({{ n.controles }} contrôlé{{ "s" if n.controles > 1 }}){% endif %}</small>{% endif %}
           </div>
           {% else %}
           <a class="arbre-carte" href="{{ n.url }}"
-             aria-label="{{ n.nom }}{% if n.naissance %}, {{ n.naissance|jour }}{% endif %}, {{ n.generation }}, {{ preuves[n.preuve] }}"
-             title="{{ n.nom }}{% if n.naissance %}, {{ n.naissance|jour }}{% endif %}">
+             aria-label="{{ n.nom }}{% if n.naissance %}, {{ n.naissance|jour }}{% endif %}, {{ n.generation }}, {{ preuves[n.preuve] }}{% if n.etat %}, {{ ETATS_PERSONNE[n.etat] }}{% endif %}"
+             title="{{ n.nom }}{% if n.naissance %}, {{ n.naissance|jour }}{% endif %}{% if n.etat %} — {{ ETATS_PERSONNE[n.etat] }}{% endif %}">
             <strong>{{ n.nom }}</strong>
-            {% if n.naissance %}<small>{{ n.naissance|jour }}</small>{% endif %}
+            {% if n.naissance or n.etat %}<small>{% if n.naissance %}{{ n.naissance|jour }}{% endif %}{% if n.etat %} <span class="pastille {{ n.etat }}" aria-hidden="true"></span>{% endif %}{% if n.documents %} · {{ n.documents }} doc. ({{ n.controles }} contrôlé{{ "s" if n.controles > 1 }}){% endif %}</small>{% endif %}
           </a>
           {% endif %}
         </div>
@@ -46,6 +46,7 @@
     <li><span class="arbre-cle arbre-cle-{{ type }}" aria-hidden="true"></span>{{ texte }}</li>
     {% endfor %}
   </ul>
+  {% if arbre.noeuds|selectattr("etat")|list %}<p class="doux">Sur chaque carte, la pastille indique l’état de la fiche : verte, établie ; jaune, contrôle partiel ; rose, à vérifier ; rouge, identité à confirmer. Les frères et sœurs figurent dans la rubrique Famille de la fiche.</p>{% endif %}
   {% if arbre.coupe %}<p class="doux">Ouvrez la fiche d’un proche pour poursuivre dans les branches plus étendues.</p>{% endif %}
 </section>
 {% endif %}

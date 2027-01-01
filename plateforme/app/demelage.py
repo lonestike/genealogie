@@ -25,6 +25,7 @@ LIENS_PAR_LOT = 10
 IDENTITE = ("surname", "given", "sex", "age", "birth_date", "birth_place", "occupation", "deceased")
 VERDICTS = {"meme": "même personne", "different": "personnes différentes", "indecidable": "indécidable"}
 ETATS = {"open": "à démêler", "waiting": "en attente d'une relecture", "accepted": "accepté", "rejected": "rejeté", "undecided": "indécidable"}
+ETATS_PERSONNE = {"etablie": "Fiche établie", "partielle": "Contrôle partiel", "a_verifier": "À vérifier", "a_confirmer": "Identité à confirmer"}
 LIBRE = "(leased_until IS NULL OR leased_until <= now())"
 journal = logging.getLogger("uvicorn.error")
 
@@ -321,6 +322,25 @@ def annee_retenue(cs):
     return f"vers {a}", a
 
 
+def etat_personne(cs, nb_doutes=0):
+    """État de validation d'une personne, déduit de ses documents et de ses liens douteux. Aucune saisie : tout est recalculé."""
+    controles = sum(1 for x in cs if x["source"]["lot"])
+    douteux = sum(1 for x in cs if x["douteux"])
+    _, annee = annee_retenue(cs)
+    desaccord = bool(annee and any(x["annee"] and abs(x["annee"] - annee) > regles.ECART_MAX for x in cs))
+    alertes = []
+    if nb_doutes:
+        alertes.append(f"{nb_doutes} lien{'s' if nb_doutes > 1 else ''} douteux à démêler : cette fiche peut encore fusionner ou se scinder")
+    if controles < len(cs):
+        alertes.append(f"{len(cs) - controles} document{'s' if len(cs) - controles > 1 else ''} en lecture unique, pas encore contrôlé{'s' if len(cs) - controles > 1 else ''}")
+    if douteux:
+        alertes.append(f"lecture douteuse sur {douteux} document{'s' if douteux > 1 else ''}")
+    if desaccord:
+        alertes.append("années de naissance en désaccord entre les documents")
+    etat = "a_confirmer" if nb_doutes else "partielle" if controles < len(cs) else "a_verifier" if (douteux or desaccord) else "etablie"
+    return dict(etat=etat, controles=controles, non_controles=len(cs) - controles, douteux=douteux, desaccord=desaccord, doutes=nb_doutes, alertes=alertes)
+
+
 def fiche(mention):
     """Une personne : chaque fait avec ses sources, et les contradictions gardées telles quelles."""
     with tx() as c:
@@ -353,10 +373,14 @@ def fiche(mention):
             if l["pa"] != l["pb"] and (l["status"] in ("open", "waiting", "undecided") or l["conflict"]):
                 ici, la = (l["a"], l["b"]) if l["a"] in par_mention else (l["b"], l["a"])
                 doutes.append(dict(lien=l["id"], etat=ETATS[l["status"]], source=par_mention[ici], autre=autres[la], preuves=l["evidence"]))
+        validation = etat_personne(cs, len(doutes)) | dict(
+            docs_douteux=[x["n"] for x in cs if x["douteux"]], docs_non_controles=[x["n"] for x in cs if not x["source"]["lot"]])
+        asc, desc = ascendance(c, m["person"]), descendance(c, m["person"])
         return dict(personne=m["person"], nom=Counter(x["nom"] for x in cs).most_common(1)[0][0], naissance=texte, documents=cs, faits=faits, famille=famille,
                     liens=[dict(lien=l["id"], a=par_mention[l["a"]], b=par_mention[l["b"]], preuves=l["evidence"], par=l["decided_by"])
                            for l in liens if l["status"] == "accepted" and l["pa"] == l["pb"]],
-                    doutes=doutes, ascendance=ascendance(c, m["person"]))
+                    doutes=doutes, ascendance=asc, descendance=desc, validation=validation,
+                    plan=plan_familial(c, m["person"], asc, desc, famille))
 
 
 def resume_personnes(c, ids):
@@ -365,11 +389,25 @@ def resume_personnes(c, ids):
     cs = cartes(c, [r["id"] for r in lignes])
     for r in lignes:
         gens[r["person"]].append(cs[r["id"]])
+    doutes = Counter()
+    if gens:
+        vus = set()
+        for l in c.execute("""SELECT l.id, l.status, l.conflict, x.person AS pa, y.person AS pb FROM links l
+                              JOIN mentions x ON x.id = l.a JOIN mentions y ON y.id = l.b
+                              WHERE (x.person = ANY(%(p)s) OR y.person = ANY(%(p)s)) AND x.person IS NOT NULL AND y.person IS NOT NULL""", {"p": list(gens)}):
+            if l["pa"] != l["pb"] and (l["status"] in ("open", "waiting", "undecided") or l["conflict"]):
+                for p in {l["pa"], l["pb"]} & set(gens):
+                    if (l["id"], p) not in vus:
+                        vus.add((l["id"], p)); doutes[p] += 1
     out = {}
     for p, xs in gens.items():
         texte, annee = annee_retenue(xs)
+        metiers = Counter(x["metier"] for x in xs if x["metier"])
+        lieux = Counter(x["lieu_naissance"] for x in xs if x["lieu_naissance"])
         out[p] = dict(personne=p, nom=Counter(x["nom"] for x in xs).most_common(1)[0][0], naissance=texte, annee=annee, documents=len(xs),
-                      communes=sorted({x["source"]["commune"] for x in xs}))
+                      communes=sorted({x["source"]["commune"] for x in xs}), metier=metiers.most_common(1)[0][0] if metiers else "",
+                      lieu_naissance=lieux.most_common(1)[0][0] if lieux else "", decede=any(x["decede"] for x in xs),
+                      **etat_personne(xs, doutes[p]))
     return out
 
 
@@ -391,8 +429,17 @@ def parente(c, personnes, numeros=None):
         if r["p"] not in parents:
             liens["Frères et sœurs"][r["p"]]                     # même père ou même mère : déduit, sans document propre
     gens = resume_personnes(c, {p for g in liens.values() for p in g})
+    communs = {}                                     # frères et sœurs : quel parent est partagé (père, mère, ou les deux)
+    if liens["Frères et sœurs"]:
+        par_enfant = defaultdict(set)
+        for r in c.execute("""SELECT DISTINCT a.person AS e, b.person AS p FROM relations r JOIN mentions a ON a.id = r.a JOIN mentions b ON b.id = r.b
+                              WHERE r.type = 'child_of' AND r.aside = '' AND a.person = ANY(%s)""", (list(personnes) + list(liens["Frères et sœurs"]),)):
+            par_enfant[r["e"]].add(r["p"])
+        racines = set().union(*(par_enfant[p] for p in personnes)) if personnes else set()
+        communs = {p: sorted(gens[q]["nom"] for q in racines & par_enfant[p] if q in gens) for p in liens["Frères et sœurs"]}
     ordre = ("Parents", "Beaux-parents", "Grands-parents", "Conjoints", "Enfants", "Enfants du conjoint", "Petits-enfants", "Frères et sœurs", "Autres parents")
-    return {t: sorted(({**gens[p], "sources": sorted((numeros or {}).get(x, 0) for x in s)} for p, s in liens[t].items()),
+    return {t: sorted(({**gens[p], "sources": sorted((numeros or {}).get(x, 0) for x in s),
+                         **({"parents_communs": communs.get(p, []), "deduit": not s} if t == "Frères et sœurs" else {})} for p, s in liens[t].items()),
                       key=lambda x: (x["annee"] or 9999, x["nom"])) for t in ordre if liens[t]}
 
 
@@ -408,6 +455,54 @@ def ascendance(c, personne, generations=4):
     gens = resume_personnes(c, vus)
     arbre = lambda p: {**gens[p], "parents": [arbre(q) for q in parents.get(p, [])]}
     return arbre(personne)["parents"]
+
+
+def descendance(c, personne, generations=3):
+    """Enfants, petits-enfants, arrière-petits-enfants : même forme que l'ascendance, dans l'autre sens."""
+    enfants, niveau, vus = {}, [personne], {personne}
+    for _ in range(generations):
+        suivant = []
+        for r in c.execute("""SELECT DISTINCT a.person AS e, b.person AS p FROM relations r JOIN mentions a ON a.id = r.a JOIN mentions b ON b.id = r.b
+                              WHERE r.type = 'child_of' AND r.aside = '' AND b.person = ANY(%s) AND a.person IS NOT NULL ORDER BY 1, 2""", (niveau,)):
+            if r["e"] not in vus:
+                vus.add(r["e"]); suivant.append(r["e"]); enfants.setdefault(r["p"], []).append(r["e"])
+        niveau = suivant
+    gens = resume_personnes(c, vus)
+    arbre = lambda p: {**gens[p], "enfants": [arbre(q) for q in enfants.get(p, [])]}
+    return arbre(personne)["enfants"]
+
+
+def _chaine_ascendante(g):
+    """Outline de haut en bas : l'ancêtre le plus haut d'abord, en suivant la première ligne de parents à chaque génération."""
+    if not g["parents"]:
+        return {**g, "lien": "ascendant", "suite": []}
+    haut = _chaine_ascendante(g["parents"][0])
+    n = haut
+    while n["suite"]:
+        n = n["suite"][0]
+    n["suite"] = [{**g, "lien": "ascendant", "suite": []}]
+    return haut
+
+
+def _plan_descendant(g, profondeur=0):
+    return {**g, "lien": ("enfant", "petit-enfant", "arrière-petit-enfant")[min(profondeur, 2)],
+            "suite": [_plan_descendant(e, profondeur + 1) for e in g["enfants"]]}
+
+
+def plan_familial(c, personne, ascendance, descendance, famille):
+    """Plan compact de la console : tronc ascendant, personne, fratrie au même niveau, descendants dessous.
+    Les autres parents directs figurent comme branches séparées, faute de place sur le tronc."""
+    centre = resume_personnes(c, [personne])[personne] | {"centre": True, "lien": "personne affichée",
+                                                          "suite": [_plan_descendant(e) for e in descendance]}
+    fratrie = [{**g, "lien": "frère ou sœur", "suite": []} for g in famille.get("Frères et sœurs", [])]
+    if not ascendance:
+        return [centre, *fratrie]
+    tronc = _chaine_ascendante(ascendance[0])
+    n = tronc
+    while n["suite"]:
+        n = n["suite"][0]
+    n["suite"] = [centre, *fratrie]
+    return [tronc, *[{**g, "lien": "ascendant", "suite": []} for g in ascendance[1:]]]
 
 
 def chercher(texte, communes=None, limite=100):

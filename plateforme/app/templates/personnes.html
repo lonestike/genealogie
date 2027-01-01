@@ -3,7 +3,7 @@
 {% block contenu %}
 <h1>Personnes</h1>
 <form class="rang" method="get" action="/personnes"><label class="champ">Nom ou prénom<input name="q" value="{{ q }}" maxlength="200"></label><label class="champ">Commune<input name="commune" value="{{ commune }}" maxlength="100"></label><button class="fort">Chercher</button></form>
-{% if gens is none %}<p class="doux">Chaque personne réunit les actes et recensements validés où elle figure.</p>
-{% else %}<ul class="liste">{% for g in gens %}<li><a href="/personne/{{ g.personne }}"><b>{{ g.nom }}{% if g.naissance %},{% endif %}</b>{% if g.naissance %} {{ g.naissance|jour }}{% endif %} <span class="doux">{{ g.documents }} document{{ "s" if g.documents > 1 }}, {{ g.communes|join(", ") }}</span></a></li>{% else %}<li class="vide">Personne ne correspond dans les lots validés.</li>{% endfor %}</ul>
+{% if gens is none %}<p class="doux">Chaque personne réunit les actes et recensements validés où elle figure. La pastille indique l'état de la fiche : verte, établie ; jaune, contrôle partiel ; rose, à vérifier ; rouge, identité à confirmer.</p>
+{% else %}<ul class="liste">{% for g in gens %}<li><a href="/personne/{{ g.personne }}"><span class="pastille {{ g.etat }}" role="img" aria-label="{{ ETATS_PERSONNE[g.etat] }}" title="{{ ETATS_PERSONNE[g.etat] }}"></span> <b>{{ g.nom }}{% if g.naissance %},{% endif %}</b>{% if g.naissance %} {{ g.naissance|jour }}{% endif %} <span class="doux">{{ g.documents }} document{{ "s" if g.documents > 1 }} ({{ g.controles }} contrôlé{{ "s" if g.controles > 1 }}), {{ g.communes|join(", ") }}{% if g.etat != "etablie" %} · {{ ETATS_PERSONNE[g.etat]|lower }}{% endif %}</span></a></li>{% else %}<li class="vide">Personne ne correspond dans les lots validés.</li>{% endfor %}</ul>
 {% if gens|length == 100 %}<p class="doux">Seules les cent premières personnes sont affichées. Précisez la recherche.</p>{% endif %}{% endif %}
 {% endblock %}

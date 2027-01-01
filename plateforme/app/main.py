@@ -27,7 +27,7 @@ journal = logging.getLogger("uvicorn.error")
 CHAMPS = {**comparaison.CHAMPS, **comparaison.FICHE, "line": "numéro de ligne", "residence": "domicile"}
 modeles = Jinja2Templates(ICI / "templates")
 modeles.env.globals.update(STATUTS=travail.STATUTS, ETAPES=travail.ETAPES, GENRES=travail.GENRES, ROLES=comptes.ROLES,
-                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, VERDICTS=demelage.VERDICTS, ETATS=demelage.ETATS, CHAMPS=CHAMPS, URL=URL)
+                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, VERDICTS=demelage.VERDICTS, ETATS=demelage.ETATS, ETATS_PERSONNE=demelage.ETATS_PERSONNE, CHAMPS=CHAMPS, URL=URL)
 modeles.env.filters["quand"] = lambda d: d.strftime("%d/%m/%Y à %H:%M UTC") if d else ""
 
 

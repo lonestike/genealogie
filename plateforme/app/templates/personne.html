@@ -3,33 +3,113 @@
 {% block tete %}
 <link rel="stylesheet" href="/static/arbre.css">
 <script defer src="/static/arbre.js"></script>
+<script defer src="/static/personne.js"></script>
 {% endblock %}
 {% macro notes(ns) %}{% for n in ns if n %} <a class="note" href="#document-{{ n }}" title="Document {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
-{% macro proche(g) %}<a href="/personne/{{ g.personne }}">{{ g.nom }}</a>{% if g.naissance %} <span class="doux">{{ g.naissance|jour }}</span>{% endif %}{% endmacro %}
+{% macro pastille(g) %}<span class="pastille {{ g.etat }}" role="img" aria-label="{{ ETATS_PERSONNE[g.etat] }}" title="{{ ETATS_PERSONNE[g.etat] }}{% if g.alertes %} : {{ g.alertes|join(' ; ') }}{% endif %}"></span>{% endmacro %}
+{% macro proche(g) %}<a href="/personne/{{ g.personne }}">{{ g.nom }}</a>{% if g.naissance %} <span class="doux">{{ g.naissance|jour }}</span>{% endif %}{% if g.metier %} <span class="doux">· {{ g.metier }}</span>{% endif %} <span class="doux">· {{ g.documents }} document{{ "s" if g.documents > 1 }}</span> {{ pastille(g) }}{% endmacro %}
+{% macro plan_noeuds(gs) %}<ul class="c-plan">{% for g in gs %}<li>{% if g.centre %}<strong>{{ g.nom }}</strong>{% else %}<a href="/personne/{{ g.personne }}">{{ g.nom }}</a>{% endif %} <span class="doux">{% if g.naissance %}{{ g.naissance|jour }} · {% endif %}{{ g.lien }}{% if g.metier %} · {{ g.metier }}{% endif %} · {{ g.documents }} doc. ({{ g.controles }} contrôlé{{ "s" if g.controles > 1 }})</span> {{ pastille(g) }}{% if g.etat != "etablie" %} <span class="doux">{{ ETATS_PERSONNE[g.etat]|lower }}</span>{% endif %}{% if g.parents_communs %} <span class="doux">(parents communs : {{ g.parents_communs|join(" et ") }})</span>{% endif %}{% if g.suite %}{{ plan_noeuds(g.suite) }}{% endif %}</li>{% endfor %}</ul>{% endmacro %}
 {% block contenu %}
-<h1>{{ x.nom }}</h1>
-{% if x.naissance %}<p>Naissance&nbsp;: {{ x.naissance|jour }}</p>{% endif %}
+<div class="console">
+<p class="c-crumb">Personnes / <b>{{ x.nom }}</b></p>
+<div class="c-entete">
+<div><h1>{{ x.nom }}</h1>{% if x.naissance %}<p class="c-meta">Naissance : {{ x.naissance|jour }} · {{ x.documents|length }} document{{ "s" if x.documents|length > 1 }}</p>{% endif %}</div>
+<span class="pill {{ x.validation.etat }}"><i></i>{{ ETATS_PERSONNE[x.validation.etat] }}</span>
+<div class="c-actions">{% if x.doutes %}<a class="c-btn" href="#a-verifier">Signaler un doute</a>{% endif %}<a class="c-btn primaire" href="#arbre">Arbre compact</a></div>
+</div>
+
+<div class="c-barre" aria-label="État de validation">
+<div class="c-segments" aria-hidden="true">{% for d in x.documents %}<i class="{{ "ok" if d.source.lot else "warn" }}"></i>{% endfor %}</div>
+<span><strong>{{ x.validation.controles }} / {{ x.documents|length }} documents contrôlés</strong></span>
+<span class="doux">{{ x.validation.douteux }} douteux</span><span class="doux">{{ x.doutes|length }} lien{{ "s" if x.doutes|length > 1 }} ouvert{{ "s" if x.doutes|length > 1 }}</span>
+{% if x.validation.alertes %}<span class="pill a_verifier" style="margin-left:auto"><i></i>{{ x.validation.alertes|length }} point{{ "s" if x.validation.alertes|length > 1 }} ouvert{{ "s" if x.validation.alertes|length > 1 }}</span>{% else %}<span class="pill etablie" style="margin-left:auto"><i></i>Rien en attente</span>{% endif %}
+</div>
+{% if x.validation.alertes %}<ul class="c-alertes">{% for a in x.validation.alertes %}<li>{{ a }}{% if x.validation.docs_non_controles and loop.first %} — <a href="#document-{{ x.validation.docs_non_controles[0] }}">document {{ x.validation.docs_non_controles[0] }}</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
+
+<div class="c-grille">
+<div class="c-colonne">
+<div id="arbre">
+<div class="c-vue-barre" role="group" aria-label="Présentation de l'arbre">
+<button type="button" data-vue-arbre="compacte" aria-pressed="true">Vue compacte</button>
+<button type="button" data-vue-arbre="graphique" aria-pressed="false">Arbre graphique</button>
+</div>
+<section class="c-panneau" data-vue-section="compacte">
+<div class="c-panneau-tete"><div><h2>Arbre — vue compacte</h2><p class="sous">Indentation = génération, du plus haut ancêtre aux enfants. La pastille suit l'état de chaque fiche.</p></div>
+<div class="c-barre-boutons"><button type="button" data-action="replier">Tout replier</button><button type="button" data-action="deplier">Tout déplier</button></div></div>
+{{ plan_noeuds(x.plan) }}
+</section>
+<section data-vue-section="graphique" hidden>
 {% include 'arbre.html' %}
-<h2>{{ x.documents|length }} document{{ "s" if x.documents|length > 1 }}</h2>
-<ol class="documents">{% for d in x.documents %}<li id="document-{{ d.n }}"><p><b>{{ d.source.document|capitalize }} {{ d.source.date|jour }},</b> {{ d.source.commune }}&nbsp;: {{ d.nom }}{% if d.dans_l_acte %}, {{ d.dans_l_acte }}{% endif %}{% if d.age %}, {{ d.age }}{{ " ans" if d.age.isdecimal() }}{% endif %}{% if d.metier %}, {{ d.metier }}{% endif %}<br>
-<a href="{{ d.source.lien }}" rel="noopener noreferrer" target="_blank">{{ d.source.repere }}</a> <span class="doux">{{ d.source.registre }}{% if d.source.credit %}. {{ d.source.credit }}{% endif %}</span>
-{% if not d.source.lot %}<br><span class="doux">Lecture faite une seule fois, pas encore contrôlée.</span>{% endif %}
-{% if d.douteux %}<br><span class="erreur">Lecture douteuse&nbsp;: {% for c in d.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}</p></li>{% endfor %}</ol>
+</section>
+</div>
+
+<section class="c-panneau">
+<h2>Documents</h2>
+<div class="c-filtres" role="group" aria-label="Filtrer les documents">
+<button type="button" data-filtre="tous" aria-pressed="true">Tous · {{ x.documents|length }}</button>
+<button type="button" data-filtre="controles" aria-pressed="false">Contrôlés · {{ x.validation.controles }}</button>
+<button type="button" data-filtre="a-controler" aria-pressed="false">À contrôler · {{ x.validation.non_controles }}</button>
+<button type="button" data-filtre="douteux" aria-pressed="false">Douteux · {{ x.validation.douteux }}</button>
+</div>
+<table class="c-table"><thead><tr><th>Document</th><th>Repère</th><th>Lecture</th></tr></thead><tbody>
+{% for d in x.documents %}<tr id="document-{{ d.n }}" data-controle="{{ "controles" if d.source.lot else "a-controler" }}" data-douteux="{{ 1 if d.douteux else 0 }}"><td><b>{{ d.source.document|capitalize }}</b> · {{ d.source.date|jour }}, {{ d.source.commune }}<br><span class="doux">{{ d.nom }}{% if d.dans_l_acte %}, {{ d.dans_l_acte }}{% endif %}{% if d.age %}, {{ d.age }}{{ " ans" if d.age.isdecimal() }}{% endif %}{% if d.metier %}, {{ d.metier }}{% endif %}</span>{% if d.douteux %}<br><span class="erreur">Lecture douteuse : {% for c in d.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}</td><td><a href="{{ d.source.lien }}" rel="noopener noreferrer" target="_blank">{{ d.source.repere }}</a><br><span class="doux">{{ d.source.registre }}</span></td><td>{% if d.source.lot %}<span class="pill etablie"><i></i>Contrôlée</span>{% else %}<span class="pill partielle"><i></i>Lecture unique</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+</section>
+
+<section class="c-panneau">
 <h2>Faits</h2>
-<dl class="faits">{% for t, vs in x.faits.items() %}<div><dt>{{ t }}</dt><dd>{% for v in vs %}<span>{{ v.valeur|jour }}{% if v.desaccord %} <b class="erreur">en désaccord</b>{% endif %}{{ notes(v.sources) }}</span>{% endfor %}</dd></div>{% endfor %}</dl>
-{% if x.famille %}<h2>Famille</h2>
-<dl class="faits">{% for t, gs in x.famille.items() %}<div><dt>{{ t }}</dt><dd>{% for g in gs %}<span>{{ proche(g) }}{{ notes(g.sources) }}{% if not g.sources %} <span class="doux">(même parent)</span>{% endif %}</span>{% endfor %}</dd></div>{% endfor %}</dl>{% endif %}
-{% if tables %}<h2>Tables décennales</h2>
-<p class="doux">Indications du pilote à contrôler sur la table d’origine.</p>
+<table class="c-table"><thead><tr><th>Fait</th><th>Valeurs relevées</th></tr></thead><tbody>
+{% for t, vs in x.faits.items() %}<tr><td class="doux">{{ t }}</td><td>{% for v in vs %}<span style="display:block">{{ v.valeur|jour }}{% if v.desaccord %} <b class="erreur">en désaccord</b>{% endif %}{{ notes(v.sources) }}</span>{% endfor %}</td></tr>{% endfor %}
+</tbody></table>
+</section>
+
+{% if x.famille %}<section class="c-panneau">
+<h2>Famille</h2>
+<dl class="faits">{% for t, gs in x.famille.items() %}<div><dt>{{ t }}</dt><dd>{% for g in gs %}<span>{{ proche(g) }}{{ notes(g.sources) }}{% if g.parents_communs %} <span class="doux">(parents communs : {{ g.parents_communs|join(" et ") }})</span>{% elif g.deduit %} <span class="doux">(déduit : même parent)</span>{% elif not g.sources %} <span class="doux">(même parent)</span>{% endif %}{% if g.etat != "etablie" %} <span class="doux">{{ ETATS_PERSONNE[g.etat]|lower }}</span>{% endif %}</span>{% endfor %}</dd></div>{% endfor %}</dl>
+</section>{% endif %}
+
+{% if tables %}<section class="c-panneau">
+<h2>Tables décennales</h2>
+<p class="sous">Indications du pilote à contrôler sur la table d'origine.</p>
 <ul class="liste">{% for t in tables %}<li>
 {% set periode = not t.notice_date and t.period_from and t.period_to %}
 <b>{{ "Décès" if t.notice_type == "death" else "Mariage" }}{% if not t.notice_date and (periode or t.place) %},{% endif %}</b>
 {%- if t.notice_date %} {{ t.notice_date|jour }}{% elif periode %} date à vérifier (entre {{ t.period_from }} et {{ t.period_to }} selon le pilote){% endif %}
 {%- if t.place %}{% if t.notice_date or periode %},{% endif %} {{ t.place }}{% endif %}
 {%- if t.wording %} «&nbsp;{{ t.wording }}&nbsp;»{% endif %}
-</li>{% endfor %}</ul>{% endif %}
-{% if x.doutes %}<h2>À vérifier</h2>
-<ul class="liste">{% for d in x.doutes %}<li><a href="/lien/{{ d.lien }}">Peut-être aussi <b>{{ d.autre.nom }},</b>{% if d.autre.naissance %} {{ d.autre.naissance|jour }},{% endif %} {{ d.autre.source.document }} {{ d.autre.source.date|jour }}, {{ d.autre.source.commune }} <span class="doux">{{ d.etat }}</span></a></li>{% endfor %}</ul>{% endif %}
-{% if x.liens %}<details><summary>Pourquoi ces documents sont réunis</summary>
-<ul class="liste">{% for l in x.liens %}<li><a href="/lien/{{ l.lien }}">Documents {{ l.a }} et {{ l.b }}</a> <span class="doux">{{ {"rules": "règles automatiques", "agents": "avis de deux agents", "human": "un validateur"}[l.par] }} : {{ l.preuves|join(", ") }}</span></li>{% endfor %}</ul></details>{% endif %}
+</li>{% endfor %}</ul>
+</section>{% endif %}
+
+{% if x.doutes %}<section class="c-panneau" id="a-verifier">
+<h2>À vérifier</h2>
+<ul class="liste">{% for d in x.doutes %}<li><a href="/lien/{{ d.lien }}" style="text-decoration:none;color:inherit">Peut-être aussi <b>{{ d.autre.nom }}</b>{% if d.autre.naissance %}, {{ d.autre.naissance|jour }}{% endif %}, {{ d.autre.source.document }} {{ d.autre.source.date|jour }}, {{ d.autre.source.commune }} <span class="pill a_verifier"><i></i>{{ d.etat }}</span></a></li>{% endfor %}</ul>
+</section>{% endif %}
+
+{% if x.liens %}<section class="c-panneau"><details><summary>Pourquoi ces documents sont réunis</summary>
+<ul class="liste">{% for l in x.liens %}<li><a href="/lien/{{ l.lien }}">Documents {{ l.a }} et {{ l.b }}</a> <span class="doux">{{ {"rules": "règles automatiques", "agents": "avis de deux agents", "human": "un validateur"}[l.par] }} : {{ l.preuves|join(", ") }}</span></li>{% endfor %}</ul></details></section>{% endif %}
+</div>
+
+<div class="c-colonne">
+<aside class="c-panneau">
+<h2>Confiance</h2><p class="sous">Recalculée à chaque lecture ou verdict, jamais saisie.</p>
+<dl class="c-kv"><dt>Documents contrôlés</dt><dd>{{ x.validation.controles }} / {{ x.documents|length }}</dd><dt>En lecture unique</dt><dd>{{ x.validation.non_controles }}</dd><dt>Lectures douteuses</dt><dd>{{ x.validation.douteux }}</dd><dt>Liens douteux</dt><dd>{{ x.doutes|length }}</dd><dt>Naissances en désaccord</dt><dd>{{ "oui" if x.validation.desaccord else "non" }}</dd></dl>
+</aside>
+
+<aside class="c-panneau">
+<h2>Proches</h2><p class="sous">État de leur propre fiche.</p>
+<table class="c-table"><tbody>
+{% for t, gs in x.famille.items() %}{% for g in gs %}<tr><td><a href="/personne/{{ g.personne }}" style="text-decoration:none"><b>{{ g.nom }}</b></a><br><span class="doux">{{ t|lower }} · {{ g.naissance|jour }}</span></td><td style="text-align:right"><span class="pill {{ g.etat }}"><i></i>{{ ETATS_PERSONNE[g.etat]|replace("Fiche ", "")|lower }}</span></td></tr>{% endfor %}{% endfor %}
+</tbody></table>
+</aside>
+
+<aside class="c-panneau">
+<h2>À faire</h2><p class="sous">Prochaine action utile sur cette fiche.</p>
+{% if x.doutes %}<p><a href="/lien/{{ x.doutes[0].lien }}" style="font-weight:600">Trancher : peut-être {{ x.doutes[0].autre.nom }}</a><br><span class="doux">{{ x.doutes|length }} lien{{ "s" if x.doutes|length > 1 }} à démêler, dont celui-ci.</span></p>
+{% elif x.validation.docs_non_controles %}<p><a href="#document-{{ x.validation.docs_non_controles[0] }}" style="font-weight:600">Faire contrôler le document {{ x.validation.docs_non_controles[0] }}</a><br><span class="doux">Lecture unique pour l'instant.</span></p>
+{% elif x.validation.alertes %}<p><span style="font-weight:600">{{ x.validation.alertes[0] }}</span></p>
+{% else %}<p><span style="font-weight:600">Rien en attente.</span><br><span class="doux">Cette fiche et ses proches directs sont établis.</span></p>{% endif %}
+</aside>
+</div>
+</div>
+</div>
 {% endblock %}
