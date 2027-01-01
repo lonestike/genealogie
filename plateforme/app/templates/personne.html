@@ -9,6 +9,7 @@
 <h2>{{ x.documents|length }} document{{ "s" if x.documents|length > 1 }}</h2>
 <ol class="documents">{% for d in x.documents %}<li id="document-{{ d.n }}"><p><b>{{ d.source.document|capitalize }} {{ d.source.date|jour }}</b>, {{ d.source.commune }} : {{ d.nom }}{% if d.dans_l_acte %}, {{ d.dans_l_acte }}{% endif %}{% if d.age %}, {{ d.age }}{{ " ans" if d.age.isdecimal() }}{% endif %}{% if d.metier %}, {{ d.metier }}{% endif %}<br>
 <a href="{{ d.source.lien }}" rel="noopener noreferrer" target="_blank">{{ d.source.repere }}</a> <span class="doux">{{ d.source.registre }}{% if d.source.credit %}. {{ d.source.credit }}{% endif %}</span>
+{% if not d.source.lot %}<br><span class="doux">Lecture faite une seule fois, pas encore contrôlée.</span>{% endif %}
 {% if d.douteux %}<br><span class="erreur">Lecture douteuse : {% for c in d.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}</p></li>{% endfor %}</ol>
 <h2>Faits</h2>
 <dl class="faits">{% for t, vs in x.faits.items() %}<div><dt>{{ t }}</dt><dd>{% for v in vs %}<span>{{ v.valeur|jour }}{% if v.desaccord %} <b class="erreur">en désaccord</b>{% endif %}{{ notes(v.sources) }}</span>{% endfor %}</dd></div>{% endfor %}</dl>

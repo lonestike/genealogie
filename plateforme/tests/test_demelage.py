@@ -188,3 +188,54 @@ def test_menage_coupe_par_la_page(gens):
 
 def test_repere_sans_valeur_absente():
     assert comparaison.repere(dict(number="absent"), 3, "absent") == "vue 3"
+
+
+def extrait(*fiches, note=""):
+    return dict(register=dict(url=URL.format(8), kind="census", commune="Vouilly", credit="Archives"), reader="essai", note=note,
+                lecture=dict(views=[dict(view=2, page_url=URL.format(8) + "/vue-2", records=list(fiches))]))
+
+
+def test_lecture_importee_puis_remplacee_par_un_lot_valide(gens):
+    f = acte("household", "1901", [p("p1", "Gatien", "Marolles", sex="M", age="48")], house="2")
+    with db.tx() as c:
+        assert demelage.importer(c, extrait(f)) == (1, 1)
+        reg = c.execute("SELECT id FROM registers WHERE url = %s", (URL.format(8),)).fetchone()["id"]
+        assert c.execute("SELECT count(*) n FROM lots WHERE register_id = %s", (reg,)).fetchone()["n"] == 0      # aucune vue validée
+    demelage.calculer()
+    m = mention("Gatien", "1901")
+    assert "pas encore contrôlée" in demelage.fiche(m["id"])["documents"][0]["source"]["controle"]
+    with db.tx() as c:                                                              # le même registre, lu et validé sur le site
+        l = c.execute("INSERT INTO lots (commune, register_id, view_from, view_to) VALUES ('14763', %s, 1, 4) RETURNING id", (reg,)).fetchone()["id"]
+        vues = [dict(view=i, page_url=f"{URL.format(8)}/vue-{i}", state="lue" if i == 2 else "vide", records=[{**f, "house": "3"}] if i == 2 else []) for i in range(1, 5)]
+        travail.valider(c, l, Lecture(views=vues).model_dump(), "essai", None)
+    demelage.calculer()
+    with db.tx() as c:
+        demelage.importer(c, extrait(f))                                           # un nouvel import ne défait pas le lot
+    demelage.calculer()
+    x = demelage.fiche(m["id"])["documents"]
+    assert len(x) == 1 and x[0]["source"]["controle"] == "contrôlée" and "maison 3" in x[0]["source"]["repere"]
+
+
+def test_corriger_une_lecture_importee(gens):
+    deposer(3, [acte("household", "1896", [p("p1", "Gatien", "Marolles", sex="M", age="40")])])
+    with db.tx() as c:
+        demelage.importer(c, extrait(acte("household", "1901", [p("p1", "Gatien", "Marolles", sex="M", age="48")])))
+    demelage.calculer()
+    juger(gens["Anne"], "relire", relire=dict(mention=mention("Gatien", "1901")["id"], champ="age", question="Quel âge est écrit ?"))
+    for n in ("Bruno", "Chloé"):
+        r = demelage.prendre_relecture(gens[n]["id"], ["Vouilly"], False)
+        demelage.rendre_relecture(gens[n]["id"], r["bail"], "45", False, "", "modele", "test")
+    demelage.calculer()
+    assert mention("Gatien", "1901")["data"]["age"] == "45"
+
+
+def test_petit_enfant_range_parmi_les_enfants(gens):
+    """L'acte nomme la mère et la grand-mère ; le recensement inscrit l'enfant sous la grand-mère."""
+    deposer(6, [acte("birth", "1898-07-08", [p("p1", "Octave", "Tourval", sex="M", birth_date="1898-07-08"), p("p2", "Octavie", "Tourval", sex="F", age="22"),
+                                            p("p3", "Zélie", "Tourval", sex="F", occupation="couturière")], [("p1", "child_of", "p2"), ("p2", "child_of", "p3")])])
+    deposer(7, [acte("household", "1901", [p("p1", "Zélie", "Tourval", sex="F", age="48", occupation="couturière"), p("p2", "Octave", "Tourval", sex="M", age="2"),
+                                          p("p3", "Octavie", "Tourval", sex="F", age="25")], [("p2", "child_of", "p1"), ("p3", "child_of", "p1")])])
+    demelage.calculer()
+    f = demelage.fiche(mention("Octave", "1901")["id"])
+    assert len(f["documents"]) == 2
+    assert [x["nom"] for x in f["famille"]["Parents"]] == ["Octavie Tourval"] and [x["nom"] for x in f["famille"]["Grands-parents"]] == ["Zélie Tourval"]

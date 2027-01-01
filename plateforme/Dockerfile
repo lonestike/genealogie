@@ -2,7 +2,7 @@ FROM python:3.13-slim
 WORKDIR /site
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY PROCEDURE.md lancer.sh ./
+COPY PROCEDURE.md lancer.sh importer_lectures.py ./
 COPY app ./app
 RUN useradd --system site
 USER site

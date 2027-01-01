@@ -5,7 +5,7 @@
 {% if l.conflict %}<p class="erreur">Ce lien est accepté, mais un autre lien le contredit : les deux personnes restent séparées.</p>{% endif %}
 <div class="cotes">{% for m in cotes %}<section class="fiche">
 <h2>{% if m.personne %}<a href="/personne/{{ m.mention }}">{{ m.nom }}</a>{% else %}{{ m.nom }}{% endif %}</h2>
-<p>{{ m.source.document|capitalize }} {{ m.source.date|jour }}, {{ m.source.commune }}<br><a href="{{ m.source.lien }}" rel="noopener noreferrer" target="_blank">{{ m.source.repere }}</a></p>
+<p>{{ m.source.document|capitalize }} {{ m.source.date|jour }}, {{ m.source.commune }}<br><a href="{{ m.source.lien }}" rel="noopener noreferrer" target="_blank">{{ m.source.repere }}</a>{% if not m.source.lot %}<br><span class="doux">Lecture faite une seule fois, pas encore contrôlée.</span>{% endif %}</p>
 <dl class="faits">{% for t, v in (("Dans l'acte", m.dans_l_acte), ("Âge", m.age), ("Naissance", m.naissance|jour), ("Lieu de naissance", m.lieu_naissance), ("Métier", m.metier), ("Domicile", m.domicile)) if v %}<div><dt>{{ t }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
 {% if m.famille %}<ul class="puces">{% for f in m.famille %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
 {% if m.douteux %}<p class="erreur">Lecture douteuse : {% for c in m.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}

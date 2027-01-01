@@ -81,12 +81,19 @@ CREATE INDEX IF NOT EXISTS events_lot ON events (lot_id);
 -- Les mentions sont une copie, rangée par ligne, des lots validés. Elles gardent leur numéro quand un lot est corrigé ou relu.
 ALTER TABLE settings ADD COLUMN IF NOT EXISTS relink boolean NOT NULL DEFAULT true;   -- des liens sont à recalculer
 ALTER TABLE lots ADD COLUMN IF NOT EXISTS indexed boolean NOT NULL DEFAULT false;     -- mentions à jour pour ce lot
+-- Lectures venues d'ailleurs, souvent partielles et lues une seule fois. Elles alimentent les fiches, marquées « pas encore contrôlées »,
+-- mais ne valident aucune vue : la transcription validée d'un lot les remplace.
+CREATE TABLE IF NOT EXISTS extracts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, register_id bigint NOT NULL UNIQUE REFERENCES registers ON DELETE CASCADE,
+  payload jsonb NOT NULL, reader text NOT NULL, note text NOT NULL DEFAULT '', indexed boolean NOT NULL DEFAULT false,
+  imported_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS records (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, lot_id bigint NOT NULL REFERENCES lots ON DELETE CASCADE,
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, register_id bigint NOT NULL REFERENCES registers ON DELETE CASCADE,
+  lot_id bigint REFERENCES lots ON DELETE CASCADE,    -- vide : vient d'une lecture importée
   commune text NOT NULL REFERENCES communes, view int NOT NULL, position int NOT NULL,
   page_url text NOT NULL, type text NOT NULL, date text NOT NULL, data jsonb NOT NULL,
   active boolean NOT NULL DEFAULT true);              -- faux quand son lot a été renvoyé à lire
-CREATE INDEX IF NOT EXISTS records_lot ON records (lot_id);
+CREATE INDEX IF NOT EXISTS records_register ON records (register_id, view);
 CREATE TABLE IF NOT EXISTS mentions (                 -- un nom sur une page, pas encore une personne
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, record_id bigint NOT NULL REFERENCES records ON DELETE CASCADE,
   position int NOT NULL, data jsonb NOT NULL, birth_year int, search text NOT NULL,
@@ -97,6 +104,7 @@ CREATE TABLE IF NOT EXISTS relations (                -- a est « type » de b, 
   a bigint NOT NULL REFERENCES mentions ON DELETE CASCADE, b bigint NOT NULL REFERENCES mentions ON DELETE CASCADE,
   type text NOT NULL, wording text NOT NULL DEFAULT '',
   derived boolean NOT NULL DEFAULT false,             -- vrai pour un ménage coupé par un changement de page
+  aside text NOT NULL DEFAULT '',                     -- calculé : un « enfant » de recensement que les actes contredisent
   PRIMARY KEY (a, b, type));
 CREATE INDEX IF NOT EXISTS relations_b ON relations (b);
 CREATE TABLE IF NOT EXISTS links (                    -- « a et b sont la même personne »

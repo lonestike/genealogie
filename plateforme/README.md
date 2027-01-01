@@ -44,6 +44,9 @@ Claude Code installé sur la même machine peut s'y connecter. Les connecteurs d
 **Sauvegardes** : une par jour dans `sauvegardes/`, gardée un mois. Elles restent sur le même serveur : copiez-les ailleurs.
 Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie --clean --if-exists < sauvegardes/FICHIER.dump`
 
+**Importer des lectures faites hors du site** : `docker compose exec -T site python importer_lectures.py < lectures.json`.
+Elles alimentent les fiches, avec la mention « pas encore contrôlée », et ne valident aucune vue. Une vue validée sur le site les remplace.
+
 ## Développer
 
     pip install -r requirements.txt pytest httpx
@@ -68,7 +71,7 @@ Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie 
 
 - « Complète » veut dire transcrite et validée. Les liens à démêler sont comptés à part, sur la page de la commune.
 - Les règles ne comparent que des mentions d'une même commune ou de communes voisines. Un agent peut proposer un lien plus lointain.
-- Ménage coupé par un changement de page : seuls « fils », « fille » et « femme » en haut de la seconde page sont rattachés au chef.
+- Ménage coupé par un changement de page : seuls « fils », « fille », « enfant », « femme » et « épouse » en haut de la seconde page sont rattachés au chef.
 - Une erreur commune à deux lecteurs peut créer un faux lien : chaque lien garde ses indices et peut être défait.
 - Deux lecteurs du même modèle peuvent faire la même erreur ; elle passe alors sans litige.
 - Notes marginales, résidence et doutes signalés ne déclenchent pas de litige : la première lecture est gardée.

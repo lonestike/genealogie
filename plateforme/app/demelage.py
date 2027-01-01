@@ -46,31 +46,43 @@ def recherche(p):
     return regles.norme(f"{p['given']} {p['surname']}")
 
 
-def indexer(c, lot):
-    """Recopie un lot validé en mentions. Une mention déjà connue garde son numéro, donc ses liens.
-    Rend les mentions dont l'identité a changé."""
+def indexer_lot(c, lot):
     if lot["stage"] != "validated":
         c.execute("UPDATE records SET active = false WHERE lot_id = %s", (lot["id"],))
         return []
+    return indexer(c, lot["register_id"], lot["commune"], lot["id"], lot["result"]["views"],       # remplace aussi un extrait importé
+                   "view BETWEEN %s AND %s", (lot["view_from"], lot["view_to"]))
+
+
+def indexer_extrait(c, x):
+    """Une vue déjà prise en charge par un lot n'est plus touchée par l'import."""
+    faites = {r["view"] for r in c.execute("""SELECT DISTINCT view FROM records WHERE register_id = %(r)s AND lot_id IS NOT NULL
+        UNION SELECT generate_series(view_from, view_to) FROM lots WHERE register_id = %(r)s AND stage = 'validated'""", {"r": x["register_id"]})}
+    return indexer(c, x["register_id"], x["commune"], None, [v for v in x["payload"]["views"] if v["view"] not in faites], "lot_id IS NULL", ())
+
+
+def indexer(c, registre, commune, lot_id, vues, ou, params):
+    """Recopie des vues en mentions. Une mention déjà connue garde son numéro, donc ses liens.
+    Rend les mentions dont l'identité a changé."""
     anciens, changees = defaultdict(list), []
-    for r in c.execute("SELECT * FROM records WHERE lot_id = %s ORDER BY view, position", (lot["id"],)).fetchall():
+    for r in c.execute(f"SELECT * FROM records WHERE register_id = %s AND {ou} ORDER BY view, position", (registre, *params)).fetchall():
         r["mentions"] = c.execute("SELECT * FROM mentions WHERE record_id = %s ORDER BY position", (r["id"],)).fetchall()
         anciens[r["view"]].append(r)
-    for v in lot["result"]["views"]:
+    for v in vues:
         avant = anciens.pop(v["view"], [])
         for i, j in comparaison.aligner([r["data"] for r in avant], v["records"], comparaison.sim_fiche, 0.45):
             if j is None:
                 c.execute("DELETE FROM records WHERE id = %s", (avant[i]["id"],))
                 continue
             f, vieux = v["records"][j], avant[i] if i is not None else None
-            valeurs = (lot["commune"], v["view"], j, v["page_url"], f["type"], f["date"], Jsonb(f))
+            valeurs = (registre, lot_id, commune, v["view"], j, v["page_url"], f["type"], f["date"], Jsonb(f))
             if vieux:
                 rid = vieux["id"]
-                c.execute("""UPDATE records SET commune = %s, view = %s, position = %s, page_url = %s, type = %s, date = %s, data = %s, active = true
+                c.execute("""UPDATE records SET register_id = %s, lot_id = %s, commune = %s, view = %s, position = %s, page_url = %s, type = %s, date = %s, data = %s, active = true
                              WHERE id = %s""", (*valeurs, rid))
             else:
-                rid = c.execute("""INSERT INTO records (commune, view, position, page_url, type, date, data, lot_id)
-                                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""", (*valeurs, lot["id"])).fetchone()["id"]
+                rid = c.execute("""INSERT INTO records (register_id, lot_id, commune, view, position, page_url, type, date, data)
+                                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""", valeurs).fetchone()["id"]
             changees += indexer_personnes(c, rid, f, vieux)
     for reste in anciens.values():
         c.execute("DELETE FROM records WHERE id = ANY(%s)", ([r["id"] for r in reste],))
@@ -106,11 +118,11 @@ def indexer_personnes(c, rid, f, vieux):
 
 
 def relier_menages_coupes(c):
-    """Un ménage à cheval sur deux vues : « fils », « fille » ou « femme » en haut de page se rapporte au chef, resté sur la page d'avant.
+    """Un ménage à cheval sur deux vues : « fils », « fille », « enfant », « femme » ou « épouse » en haut de page se rapporte au chef, resté sur la page d'avant.
     Seuls ces mots exacts comptent."""
     c.execute("DELETE FROM relations WHERE derived")
     par_vue = defaultdict(list)
-    for r in c.execute("""SELECT r.id, r.view, l.register_id, r.data FROM records r JOIN lots l ON l.id = r.lot_id
+    for r in c.execute("""SELECT r.id, r.view, r.register_id, r.data FROM records r
                           WHERE r.active AND r.type = 'household' ORDER BY r.position"""):
         par_vue[r["register_id"], r["view"]].append(r)
     for (registre, vue), fiches in sorted(par_vue.items()):
@@ -125,21 +137,72 @@ def relier_menages_coupes(c):
             suite["chef"] = chef                     # ménage de trois pages
         for m in c.execute("SELECT id, data FROM mentions WHERE record_id = %s", (suite["id"],)).fetchall():
             mots = m["data"]["mention"] or m["data"]["role"]
-            k = re.fullmatch(r"(?:(?:son|sa|leur) )?(?:(fils|fille)|femme|epouse)", regles.norme(mots))
+            k = re.fullmatch(r"(?:(?:son|sa|leur) )?(?:(fils|fille|enfant)|femme|epouse)", regles.norme(mots))
             if k:
                 c.execute("INSERT INTO relations (a, b, type, wording, derived) VALUES (%s, %s, %s, %s, true) ON CONFLICT DO NOTHING",
                           (m["id"], chef, "child_of" if k[1] else "spouse_of", mots))
 
 
+def importer(c, d):
+    """d : {register: {url, kind, commune, credit}, reader, note, lecture}. Un nouvel import du même registre remplace le précédent."""
+    g, lecture = d["register"], Lecture.model_validate(d["lecture"])
+    lecture.views.sort(key=lambda v: v.view)
+    if len({v.view for v in lecture.views}) != len(lecture.views):
+        raise Refus(f"{g['url']} : une vue figure deux fois.")
+    (code,) = travail.trouver_communes(c, [g["commune"]])
+    annees = [int(f.date[:4]) for v in lecture.views for f in v.records if f.date]
+    r = c.execute("SELECT id, url FROM registers WHERE commune = %s AND url = %s", (code, g["url"])).fetchone() or c.execute(
+        """INSERT INTO registers (commune, url, kind, title, year_from, year_to, credit) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id, url""",
+        (code, g["url"], g["kind"], g.get("title") or f"{travail.GENRES[g['kind']].capitalize()} de {g['commune']}",
+         min(annees, default=None), max(annees, default=None), g.get("credit", ""))).fetchone()
+    travail.verifier_liens(c, {"register_id": r["id"]}, lecture)
+    c.execute("""INSERT INTO extracts (register_id, payload, reader, note) VALUES (%s, %s, %s, %s) ON CONFLICT (register_id)
+                 DO UPDATE SET payload = excluded.payload, reader = excluded.reader, note = excluded.note, indexed = false, imported_at = now()""",
+              (r["id"], Jsonb(lecture.model_dump()), str(d.get("reader", ""))[:200], str(d.get("note", ""))[:500]))
+    a_recalculer(c)
+    return sum(len(v.records) for v in lecture.views), sum(len(f.persons) for v in lecture.views for f in v.records)
+
+
 # --- calcul des liens et des personnes -------------------------------------------------------------
+
+AGE_MIN_PARENT = 14
+
+
+def parentes_contredites(M, personne, relations):
+    """Un recensement range un petit-fils ou l'enfant d'un premier lit parmi les enfants du chef. Les actes et les âges le disent.
+    Rend [(a, b, motif)] ; le texte du registre, lui, ne change pas."""
+    actes, tous, annees, out = defaultdict(set), defaultdict(set), defaultdict(list), []
+    for i, m in M.items():
+        if m["naissance"]:
+            annees[personne[i]].append(m["naissance"])
+    enfants = [(a, b) for a, t, b in relations if t == "child_of"]
+    for a, b in enfants:
+        tous[personne[a]].add(personne[b])
+        if M[a]["genre"] != "household":
+            actes[personne[a]].add(personne[b])
+    for a, b in enfants:
+        e, p = personne[a], personne[b]
+        if M[a]["genre"] != "household" or p in actes[e]:
+            continue
+        if any(p in tous[x] for x in actes[e]):
+            out.append((a, b, "grand-parent"))
+        elif M[b]["sex"] == "F" and M[b]["proches"]["spouse"] and annees[e] and annees[p] and min(annees[e]) - min(annees[p]) < AGE_MIN_PARENT:
+            out.append((a, b, "beau-parent"))
+    return out
+
 
 def calculer():
     """Met à jour mentions, liens et personnes. Un seul calcul à la fois."""
     with tx() as c:
         c.execute("SELECT pg_advisory_xact_lock(815)")
+        changees = []
         for lot in c.execute("SELECT * FROM lots WHERE NOT indexed AND register_id IS NOT NULL ORDER BY id").fetchall():
-            changees = indexer(c, lot)
+            changees += indexer_lot(c, lot)
             c.execute("UPDATE lots SET indexed = true WHERE id = %s", (lot["id"],))
+        for x in c.execute("SELECT x.*, r.commune FROM extracts x JOIN registers r ON r.id = x.register_id WHERE NOT indexed ORDER BY x.id").fetchall():
+            changees += indexer_extrait(c, x)
+            c.execute("UPDATE extracts SET indexed = true WHERE id = %s", (x["id"],))
+        if changees:
             a_revoir = [l["id"] for l in c.execute(
                 """UPDATE links SET status = 'open', decided_by = 'rules', user_id = NULL, updated_at = now(),
                      evidence = evidence || '["transcription corrigée depuis le dernier avis : à revérifier"]'::jsonb
@@ -154,7 +217,8 @@ def calculer():
             p = m["data"]
             M[m["id"]] = dict(acte=m["record_id"], genre=m["type"], date=m["date"], commune=m["commune"], naissance=m["birth_year"],
                               **{k: p[k] for k in ("surname", "given", "sex", "birth_date", "birth_place", "occupation", "deceased")})
-        regles.completer(M, [(r["a"], r["type"], r["b"]) for r in c.execute("SELECT a, b, type FROM relations") if r["a"] in M and r["b"] in M])
+        relations = [(r["a"], r["type"], r["b"]) for r in c.execute("SELECT a, b, type FROM relations") if r["a"] in M and r["b"] in M]
+        regles.completer(M, relations)
         voisines = {r["code"]: {r["code"], *r["neighbours"]} for r in c.execute("SELECT code, neighbours FROM communes")}
         proches = lambda a, b: b["commune"] in voisines[a["commune"]] or a["commune"] in voisines[b["commune"]]
         juges = {(l["a"], l["b"]): l for l in c.execute("SELECT * FROM links WHERE NOT auto") if l["a"] in M and l["b"] in M}
@@ -179,6 +243,9 @@ def calculer():
                        AND (links.score, links.evidence, links.status) IS DISTINCT FROM (excluded.score, excluded.evidence, excluded.status)""")
         c.execute("UPDATE links SET conflict = (id = ANY(%(i)s)) WHERE conflict <> (id = ANY(%(i)s))",
                   {"i": [juges[p]["id"] for p in conflits if p in juges]})
+        c.execute("UPDATE relations SET aside = '' WHERE aside <> ''")
+        cur.executemany("UPDATE relations SET aside = %s WHERE a = %s AND b = %s AND type = 'child_of'",
+                        [(motif, a, b) for a, b, motif in parentes_contredites(M, personne, relations)])
         c.execute("CREATE TEMP TABLE qui (mention bigint PRIMARY KEY, person bigint) ON COMMIT DROP")
         with cur.copy("COPY qui FROM STDIN") as copie:
             for x in personne.items():
@@ -225,14 +292,14 @@ def cartes(c, ids):
     for m in c.execute("""SELECT m.*, r.view, r.page_url, r.type, r.date, r.commune, r.active, r.lot_id, r.data AS fiche,
                             co.name AS commune_nom, g.title, g.credit
                           FROM mentions m JOIN records r ON r.id = m.record_id JOIN communes co ON co.code = r.commune
-                          JOIN lots l ON l.id = r.lot_id JOIN registers g ON g.id = l.register_id WHERE m.id = ANY(%s)""", (ids,)).fetchall():
+                          JOIN registers g ON g.id = r.register_id WHERE m.id = ANY(%s)""", (ids,)).fetchall():
         p, f = m["data"], m["fiche"]
         out[m["id"]] = dict(
             mention=m["id"], personne=m["person"], nom=comparaison.nom(p), sexe=p["sex"], age=p["age"], naissance=p["birth_date"] or (
                 f"vers {m['birth_year']}" if m["birth_year"] else ""), annee=m["birth_year"], lieu_naissance=p["birth_place"], metier=p["occupation"],
             domicile=p["residence"], dans_l_acte=p["mention"] or p["role"], decede=p["deceased"], douteux=[*p["uncertain"], *f.get("uncertain", [])], famille=[],
             source=dict(type=m["type"], document="recensement" if m["type"] == "household" else comparaison.TYPES[m["type"]], date=m["date"], commune=m["commune_nom"], registre=m["title"], credit=m["credit"],
-                        repere=comparaison.repere(f, m["view"], p.get("line", "")), lien=m["page_url"], lot=m["lot_id"]))
+                        repere=comparaison.repere(f, m["view"], p.get("line", "")), lien=m["page_url"], lot=m["lot_id"], controle="contrôlée" if m["lot_id"] else "lue une seule fois, pas encore contrôlée"))
     for r in c.execute("""SELECT x.*, a.data AS pa, b.data AS pb FROM relations x JOIN mentions a ON a.id = x.a JOIN mentions b ON b.id = x.b
                           WHERE x.a = ANY(%(i)s) OR x.b = ANY(%(i)s) ORDER BY x.type, x.a""", {"i": ids}):
         phrase = f"{comparaison.nom(r['pa'])} {comparaison.LIENS[r['type']]} {comparaison.nom(r['pb'])}"
@@ -309,21 +376,22 @@ def resume_personnes(c, ids):
 def parente(c, personnes, numeros=None):
     """Proches d'une personne, avec les documents qui le disent."""
     liens = defaultdict(lambda: defaultdict(set))
-    for r in c.execute("""SELECT r.type, a.id AS ma, b.id AS mb, a.person AS pa, b.person AS pb FROM relations r
+    for r in c.execute("""SELECT coalesce(nullif(r.aside, ''), r.type) AS type, a.id AS ma, b.id AS mb, a.person AS pa, b.person AS pb FROM relations r
                           JOIN mentions a ON a.id = r.a JOIN mentions b ON b.id = r.b
                           WHERE (a.person = ANY(%(p)s) OR b.person = ANY(%(p)s)) AND a.person <> b.person""", {"p": personnes}):
         direct = r["pa"] in personnes
         titre = {"child_of": ("Parents", "Enfants"), "spouse_of": ("Conjoints",) * 2, "sibling_of": ("Frères et sœurs",) * 2,
-                 "stepchild_of": ("Beaux-parents", "Enfants du conjoint"), "other_kin_of": ("Autres parents",) * 2}.get(r["type"])
+                 "stepchild_of": ("Beaux-parents", "Enfants du conjoint"), "beau-parent": ("Beaux-parents", "Enfants du conjoint"),
+                 "grand-parent": ("Grands-parents", "Petits-enfants"), "other_kin_of": ("Autres parents",) * 2}.get(r["type"])
         if titre:
             liens[titre[0 if direct else 1]][r["pb"] if direct else r["pa"]].add(r["ma"] if direct else r["mb"])
     parents = list(liens["Parents"])
     for r in c.execute("""SELECT DISTINCT a.person AS p, b.person AS q FROM relations r JOIN mentions a ON a.id = r.a JOIN mentions b ON b.id = r.b
-                          WHERE r.type = 'child_of' AND b.person = ANY(%s) AND a.person <> ALL(%s)""", (parents, personnes)):
+                          WHERE r.type = 'child_of' AND r.aside = '' AND b.person = ANY(%s) AND a.person <> ALL(%s)""", (parents, personnes)):
         if r["p"] not in parents:
             liens["Frères et sœurs"][r["p"]]                     # même père ou même mère : déduit, sans document propre
     gens = resume_personnes(c, {p for g in liens.values() for p in g})
-    ordre = ("Parents", "Beaux-parents", "Conjoints", "Enfants", "Enfants du conjoint", "Frères et sœurs", "Autres parents")
+    ordre = ("Parents", "Beaux-parents", "Grands-parents", "Conjoints", "Enfants", "Enfants du conjoint", "Petits-enfants", "Frères et sœurs", "Autres parents")
     return {t: sorted(({**gens[p], "sources": sorted((numeros or {}).get(x, 0) for x in s)} for p, s in liens[t].items()),
                       key=lambda x: (x["annee"] or 9999, x["nom"])) for t in ordre if liens[t]}
 
@@ -333,7 +401,7 @@ def ascendance(c, personne, generations=4):
     for _ in range(generations):
         suivant = []
         for r in c.execute("""SELECT DISTINCT a.person AS e, b.person AS p FROM relations r JOIN mentions a ON a.id = r.a JOIN mentions b ON b.id = r.b
-                              WHERE r.type = 'child_of' AND a.person = ANY(%s) AND b.person IS NOT NULL ORDER BY 1, 2""", (niveau,)):
+                              WHERE r.type = 'child_of' AND r.aside = '' AND a.person = ANY(%s) AND b.person IS NOT NULL ORDER BY 1, 2""", (niveau,)):
             if r["p"] not in vus:                                # une boucle signale un lien faux : on ne tourne pas dedans
                 vus.add(r["p"]); suivant.append(r["p"]); parents.setdefault(r["e"], []).append(r["p"])
         niveau = suivant
@@ -508,8 +576,8 @@ def valeur(m, champ):
 
 
 def avec_fiche(c, mention):
-    return c.execute("""SELECT m.*, r.data AS fiche, r.position AS rang, r.view, r.lot_id, r.active, l.indexed FROM mentions m
-                        JOIN records r ON r.id = m.record_id JOIN lots l ON l.id = r.lot_id WHERE m.id = %s""", (mention,)).fetchone()
+    return c.execute("""SELECT m.*, r.data AS fiche, r.position AS rang, r.view, r.lot_id, r.register_id, r.active FROM mentions m
+                        JOIN records r ON r.id = m.record_id WHERE m.id = %s""", (mention,)).fetchone()
 
 
 def demander(c, user_id, bail, lien, d):
@@ -592,7 +660,10 @@ def rendre_relecture(user_id, bail, valeur_lue, illisible, remarque, modele, age
 def corriger(c, r, lu, essai=False):
     """Écrit la valeur relue dans la version validée du lot. Les lectures d'origine restent intactes."""
     m = avec_fiche(c, r["mention_id"])
-    lot = c.execute("SELECT * FROM lots WHERE id = %s FOR UPDATE", (m["lot_id"],)).fetchone()
+    if m["lot_id"]:
+        lot = c.execute("SELECT id, stage, indexed, result FROM lots WHERE id = %s FOR UPDATE", (m["lot_id"],)).fetchone()
+    else:
+        lot = c.execute("SELECT id, 'validated' AS stage, indexed, payload AS result FROM extracts WHERE register_id = %s FOR UPDATE", (m["register_id"],)).fetchone()
     if lot["stage"] != "validated" or not m["active"]:
         raise Refus("Cet acte est en cours de relecture complète. Libérez cette relecture.")
     if not lot["indexed"]:
@@ -610,8 +681,9 @@ def corriger(c, r, lu, essai=False):
     except ValueError as e:
         raise Refus(f"Valeur impossible pour le champ {r['field']} : {e}")
     if not essai:
-        c.execute("UPDATE lots SET result = %s, indexed = false WHERE id = %s", (Jsonb(resultat), lot["id"]))
-    return lot["id"]
+        c.execute("UPDATE lots SET result = %s, indexed = false WHERE id = %s" if m["lot_id"] else
+                  "UPDATE extracts SET payload = %s, indexed = false WHERE id = %s", (Jsonb(resultat), lot["id"]))
+    return m["lot_id"]
 
 
 def clore(c, r, statut, lu, user_id):
