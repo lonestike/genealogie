@@ -20,6 +20,9 @@ Vous aidez à transcrire les registres d'archives d'une région, commune par com
 
 ## Règles de lecture
 
+- **Chaque source doit se retrouver sans chercher.** `page_url` est le lien qui ouvre la vue exacte, obligatoire. Ajoutez les repères que porte le registre : `side` (gauche ou droite), `page`, `number` (acte), `house` (maison), `household` (ménage), `street`, et `line` pour chaque personne.
+- Un repère que le registre ne porte pas s'écrit « absent ». Laissez vide celui que vous n'avez pas relevé. N'en déduisez aucun.
+- Une valeur impossible se recopie telle qu'écrite (« née en 1882 » pour une mère de 1886) et se signale dans `uncertain`. Elle sera expliquée au moment de relier les personnes, pas corrigée ici.
 - Un enregistrement par acte. Dans un recensement, un enregistrement par ménage : ne fusionnez jamais deux ménages.
 - Gardez l'orthographe du registre. Ne devinez pas : laissez vide ce qui manque, et mettez dans `uncertain` le nom des champs douteux.
 - `role` décrit la place de la personne. `mention` recopie les mots exacts du registre : « nourrisson », « servante de ferme ».

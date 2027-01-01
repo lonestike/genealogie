@@ -24,7 +24,7 @@ COOKIE = "__Host-session" if SUR else "session"
 journal = logging.getLogger("uvicorn.error")
 modeles = Jinja2Templates(ICI / "templates")
 modeles.env.globals.update(STATUTS=travail.STATUTS, ETAPES=travail.ETAPES, GENRES=travail.GENRES, ROLES=comptes.ROLES,
-                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, URL=URL)
+                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, URL=URL)
 modeles.env.filters["quand"] = lambda d: d.strftime("%d/%m/%Y à %H:%M UTC") if d else ""
 
 

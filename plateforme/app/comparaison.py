@@ -11,7 +11,8 @@ import unicodedata
 
 CHAMPS = {"surname": "nom", "given": "prénom", "sex": "sexe", "age": "âge", "birth_date": "date de naissance",
           "birth_place": "lieu de naissance", "occupation": "métier", "deceased": "décédé", "role": "rôle", "mention": "mention"}
-FICHE = {"type": "type", "number": "numéro", "date": "date", "place": "lieu"}
+FICHE = {"type": "type", "number": "numéro", "date": "date", "place": "lieu",
+         "house": "numéro de maison", "household": "numéro de ménage", "street": "rue ou hameau"}
 REGISTRE = {"kind": "type", "year_from": "première année", "year_to": "dernière année", "n_views": "nombre de vues"}
 TYPES = {"birth": "naissance", "baptism": "baptême", "marriage": "mariage", "banns": "publication", "death": "décès",
          "burial": "sépulture", "household": "ménage", "index": "entrée de table", "other": "autre"}
@@ -85,14 +86,24 @@ def titre(f):
                                 f"({nom(f['persons'][0])})" if f["persons"] else "") if x)
 
 
+def repere(f, vue=None, ligne=""):
+    """Où regarder sur la page : « vue 115, page de droite, maison 12, ménage 14, ligne 8 »."""
+    def dit(mot, v):
+        return f"{mot} {v}" if v and norme(v) != "absent" else ""
+    return ", ".join(x for x in (dit("vue", str(vue or "")), f.get("side") and f"page de {f['side']}", dit("page n°", f.get("page")), dit("acte n°", f.get("number")),
+                                 dit("maison", f.get("house")), dit("ménage", f.get("household")), dit("", f.get("street")).strip(), dit("ligne", ligne)) if x)
+
+
 def dire_liens(liens, noms):
     return " ; ".join(sorted(f"{noms.get(r['a'], r['a'])} {LIENS[r['type']]} {noms.get(r['b'], r['b'])}" for r in liens)) or "aucun lien"
 
 
 def champs(a, b, noms, chemin, ou, out):
     for k, libelle in noms.items():
-        if norme(a[k]) != norme(b[k]):
-            out.append(dict(kind="field", path=[*chemin, k], a=a[k], b=b[k], label=f"{ou}, {libelle}"))
+        x, y = a.get(k, ""), b.get(k, "")            # une lecture ancienne peut ne pas avoir tous les champs
+        vide = ("", "absent")                        # « absent » et non relevé : rien à trancher
+        if norme(x) != norme(y) and not (norme(x) in vide and norme(y) in vide):
+            out.append(dict(kind="field", path=[*chemin, k], a=x, b=y, label=f"{ou}, {libelle}"))
 
 
 def comparer_lectures(A, B):

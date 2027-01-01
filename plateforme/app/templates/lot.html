@@ -49,9 +49,9 @@
 {% else %}{% for v in texte.views %}
 <h3>Vue {{ v.view }}{% if v.state != "lue" %} : {{ v.state }}{% endif %}{% if v.page_url %} <a href="{{ v.page_url }}" rel="noopener noreferrer" target="_blank">image</a>{% endif %}</h3>
 {% for f in v.records %}
-<div class="fiche"><p><b>{{ TYPES[f.type]|capitalize }}</b> {{ "n° " ~ f.number if f.number }} {{ f.date }} {{ f.place }}{% if f.margin_notes %} <span class="doux">En marge : {{ f.margin_notes }}</span>{% endif %}</p>
-<div class="defile"><table><thead><tr><th>Nom</th><th>Prénom</th><th>Âge ou naissance</th><th>Mention du registre</th><th>Métier</th><th>Lieu de naissance</th><th>Douteux</th></tr></thead><tbody>
-{% for p in f.persons %}<tr><td>{{ p.surname }}</td><td>{{ p.given }}</td><td>{{ p.age or p.birth_date }}</td><td>{{ p.mention or p.role }}</td><td>{{ p.occupation }}</td><td>{{ p.birth_place }}</td><td>{{ p.uncertain|join(", ") }}</td></tr>{% endfor %}
+<div class="fiche"><p><b>{{ TYPES[f.type]|capitalize }}</b> {{ f.date }} {{ f.place }} {% if v.page_url %}<a href="{{ v.page_url }}" rel="noopener noreferrer" target="_blank">{{ repere(f, v.view) }}</a>{% else %}{{ repere(f, v.view) }} <span class="doux">(lien direct manquant)</span>{% endif %}{% if f.margin_notes %} <span class="doux">En marge : {{ f.margin_notes }}</span>{% endif %}</p>
+<div class="defile"><table><thead><tr><th>Ligne</th><th>Nom</th><th>Prénom</th><th>Âge ou naissance</th><th>Mention du registre</th><th>Métier</th><th>Lieu de naissance</th><th>Douteux</th></tr></thead><tbody>
+{% for p in f.persons %}<tr><td>{{ p.line }}</td><td>{{ p.surname }}</td><td>{{ p.given }}</td><td>{{ p.age or p.birth_date }}</td><td>{{ p.mention or p.role }}</td><td>{{ p.occupation }}</td><td>{{ p.birth_place }}</td><td>{{ p.uncertain|join(", ") }}</td></tr>{% endfor %}
 </tbody></table></div>
 {% if f.relations %}{% set n = dict() %}{% for p in f.persons %}{% set _ = n.update({p.ref: nom(p)}) %}{% endfor %}<p class="doux">{% for r in f.relations %}{{ n[r.a] }} {{ LIENS[r.type] }} {{ n[r.b] }}{{ " ; " if not loop.last }}{% endfor %}</p>{% endif %}
 </div>

@@ -16,7 +16,7 @@ import uvicorn
 
 from app import comptes, db
 
-LECTURE = lambda vues, nom="Renouf": {"views": [{"view": v, "records": [{"type": "household", "date": "1901", "persons": [
+LECTURE = lambda vues, nom="Renouf": {"views": [{"view": v, "page_url": f"https://archives.calvados.fr/ark:/52329/abc/vue-{v}", "records": [{"type": "household", "date": "1901", "persons": [
     {"ref": "p1", "given": "Victor", "surname": "Leclerc", "mention": "chef"}, {"ref": "p2", "given": "Victoire", "surname": nom}]}]} for v in vues]}
 
 

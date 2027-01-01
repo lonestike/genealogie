@@ -5,6 +5,7 @@
 """
 import os
 import uuid
+from urllib.parse import urlparse
 
 from psycopg.types.json import Jsonb
 
@@ -190,6 +191,7 @@ def rendre(user_id, bail, travail: Lecture | Inventaire, modele, agent):
             attendues, recues = list(range(l["view_from"], l["view_to"] + 1)), [v.view for v in travail.views]
             if recues != attendues:
                 raise Refus(f"Vues attendues : {attendues}. Vues reçues : {recues}. Rendez toutes les vues du lot, une fois chacune.")
+            verifier_liens(c, l, travail)
         else:
             oublies = [r["title"] + " " + r["url"] for r in c.execute(
                 "SELECT title, url FROM registers WHERE commune = %s AND n_views IS NULL AND url <> ALL(%s)",
@@ -212,6 +214,20 @@ def rendre(user_id, bail, travail: Lecture | Inventaire, modele, agent):
                                [(l["id"], i, op["label"], Jsonb(op)) for i, op in enumerate(ops)])
         c.execute("UPDATE lots SET stage = 'arbitration' WHERE id = %s", (l["id"],))
         return dict(lot=l["id"], etape=ETAPES["arbitration"], message=f"{len(ops)} désaccords entre les deux lectures, à trancher sur l'image.")
+
+
+def verifier_liens(c, l, lecture):
+    """Chaque vue lue doit avoir son lien direct, et ce lien doit ouvrir ce registre-là."""
+    url = c.execute("SELECT url FROM registers WHERE id = %s", (l["register_id"],)).fetchone()["url"]
+    site = urlparse(url).netloc
+    for v in lecture.views:
+        if not v.page_url:
+            raise Refus(f"Vue {v.view} : il manque page_url, le lien direct vers cette vue. Copiez l'adresse affichée quand la vue est ouverte.")
+        if "/ark:/" in url and not v.page_url.startswith(url + "/") or urlparse(v.page_url).netloc != site or v.page_url.rstrip("/") == url:
+            raise Refus(f"Vue {v.view} : page_url doit ouvrir cette vue du registre {url}, pas un autre document ni le début du registre.")
+    liens = [v.page_url for v in lecture.views]
+    if len(set(liens)) != len(liens):
+        raise Refus("Deux vues portent le même page_url. Chaque vue a son propre lien.")
 
 
 def lectures(c, lot_id):
