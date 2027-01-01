@@ -22,6 +22,7 @@ class Base(BaseModel):
 
 class Personne(Base):
     ref: Annotated[str, StringConstraints(pattern=r"^p\d{1,3}$")] = Field(description="p1, p2... unique dans l'enregistrement")
+    line: Texte = Field("", description="Numéro de ligne écrit dans le recensement, sinon « absent »")
     role: Texte = Field("", description="Rôle : enfant, père, mère, époux, témoin, chef de ménage, domestique...")
     mention: Texte = Field("", description="Mots exacts du registre pour ce rôle, ex. « nourrisson », « servante de ferme »")
     surname: Texte = ""
@@ -45,7 +46,12 @@ class Relation(Base):
 
 class Enregistrement(Base):
     type: Literal["birth", "baptism", "marriage", "banns", "death", "burial", "household", "index", "other"]
-    number: Texte = ""
+    number: Texte = Field("", description="Numéro d'acte, sinon « absent »")
+    side: Literal["gauche", "droite", ""] = Field("", description="Côté de la double page")
+    page: Texte = Field("", description="Numéro de page ou de folio écrit sur le registre, sinon « absent »")
+    house: Texte = Field("", description="Recensement : numéro de maison, sinon « absent »")
+    household: Texte = Field("", description="Recensement : numéro de ménage, sinon « absent »")
+    street: Texte = Field("", description="Recensement : rue, hameau ou section")
     date: Date = Field("", description="AAAA-MM-JJ, AAAA-MM ou AAAA")
     place: Texte = ""
     margin_notes: Long = ""
@@ -70,7 +76,7 @@ class Enregistrement(Base):
 
 class Vue(Base):
     view: int = Field(ge=1, description="Numéro de la vue dans la visionneuse des archives")
-    page_url: Url = Field("", description="Lien direct vers cette vue, s'il existe")
+    page_url: Url = Field("", description="Lien direct vers cette vue, obligatoire : il doit ouvrir la bonne image sans recherche")
     state: Literal["lue", "vide", "illisible"] = "lue"
     records: list[Enregistrement] = Field(default_factory=list, max_length=200)
 

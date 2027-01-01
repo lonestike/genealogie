@@ -23,7 +23,7 @@ def menage(*p, relations=()):
 
 
 def lecture(debut, fin, nom="Renouf"):
-    return Lecture(views=[dict(view=v, records=[menage(personne("p1", "Victor", "Leclerc", age="45"), personne("p2", "Victoire", nom, age="43"),
+    return Lecture(views=[dict(view=v, page_url=f"{URL.format(0)}/vue-{v}", records=[menage(personne("p1", "Victor", "Leclerc", age="45"), personne("p2", "Victoire", nom, age="43"),
                    relations=[dict(a="p2", type="spouse_of", b="p1", wording="sa femme")])]) for v in range(debut, fin + 1)])
 
 
@@ -168,6 +168,30 @@ def test_vues_manquantes_et_formats_refuses(gens):
         Lecture(views=[dict(view=1, records=[menage(personne("p1", "A", "B"), relations=[dict(a="p1", type="child_of", b="p9")])])])
     i = Inventaire(registers=[dict(url=URL.format(1) + "/7a05b42f-e796", kind="civil", title="x", year_from=1800, year_to=1810, n_views=3)])
     assert i.registers[0].url == URL.format(1)
+
+
+def test_lien_direct_obligatoire(gens):
+    ouvrir(gens, vues=(1,))
+    l = travail.prendre(gens["Anne"]["id"], ["Vouilly"], False)
+    for lien in ("", URL.format(0), URL.format(9) + "/vue-1", "https://exemple.fr/vue-1"):
+        x = lecture(1, 1)
+        x.views[0].page_url = lien
+        with pytest.raises(travail.Refus, match="page_url"):
+            faire(gens["Anne"], l, x)
+    assert faire(gens["Anne"], l, lecture(1, 1))["etape"] == "à contre-lire"
+
+
+def test_numero_de_maison_compare():
+    a, b = lecture(1, 1).model_dump(), lecture(1, 1).model_dump()
+    b["views"][0]["records"][0]["house"] = "absent"
+    assert comparaison.comparer(a, b) == []
+    b["views"][0]["records"][0]["house"] = "12"
+    assert [d["b"] for d in comparaison.comparer(a, b)] == ["12"]
+
+
+def test_repere_lisible():
+    f = dict(side="droite", number="absent", house="12", household="14", street="Le Bourg")
+    assert comparaison.repere(f, 115, "8") == "vue 115, page de droite, maison 12, ménage 14, Le Bourg, ligne 8"
 
 
 def test_menages_fusionnes_sont_reperes_et_reparables():
