@@ -1,0 +1,8 @@
+# Site sur son propre ordinateur, sans domaine ni HTTPS : visible seulement depuis cet ordinateur.
+services:
+  site:
+    ports: ["127.0.0.1:${PORT_LOCAL:-8000}:8000"]
+    environment:
+      SITE_URL: http://localhost:${PORT_LOCAL:-8000}
+  https:
+    profiles: [internet]

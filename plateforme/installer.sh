@@ -1,15 +1,25 @@
 #!/bin/sh
-# Installe ou met à jour le site : ./installer.sh mon-domaine.fr   (Docker doit être installé)
+# Installe ou met à jour le site (Docker doit être installé) :
+#   ./installer.sh mon-domaine.fr    sur un serveur, avec HTTPS
+#   ./installer.sh --local           sur son ordinateur, à http://localhost:8000
 set -eu
 cd "$(dirname "$0")"
-if [ ! -f .env ]; then
-  [ $# -eq 1 ] || { echo "Usage : ./installer.sh nom-de-domaine" >&2; exit 1; }
-  umask 077
-  printf 'DOMAINE=%s\nMOT_DE_PASSE_BASE=%s\n' "$1" "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > .env
-elif [ $# -eq 1 ]; then
-  sed -i "s/^DOMAINE=.*/DOMAINE=$1/" .env
+umask 077
+if [ $# -eq 1 ]; then
+  secret=$(sed -n 's/^MOT_DE_PASSE_BASE=//p' .env 2>/dev/null || true)
+  [ -n "$secret" ] || secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+  if [ "$1" = --local ]; then
+    printf 'DOMAINE=localhost\nCOMPOSE_FILE=compose.yaml:compose.local.yaml\nPORT_LOCAL=%s\n' "${PORT_LOCAL:-8000}" > .env
+  else
+    printf 'DOMAINE=%s\n' "$1" > .env
+  fi
+  printf 'MOT_DE_PASSE_BASE=%s\n' "$secret" >> .env
+elif [ ! -f .env ]; then
+  echo "Usage : ./installer.sh nom-de-domaine   ou   ./installer.sh --local" >&2
+  exit 1
 fi
 mkdir -p sauvegardes
 docker compose up -d --build --wait
-echo "En ligne : https://$(sed -n 's/^DOMAINE=//p' .env)"
+port=$(sed -n 's/^PORT_LOCAL=//p' .env)
+if [ -n "$port" ]; then echo "Site : http://localhost:$port"; else echo "Site : https://$(sed -n 's/^DOMAINE=//p' .env)"; fi
 docker compose logs --no-log-prefix site | grep "administrateur" | tail -1 || true

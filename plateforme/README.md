@@ -29,6 +29,13 @@ Il faut Docker, les ports 80 et 443 ouverts, et un nom de domaine qui pointe ver
 Le script affiche le lien du premier compte administrateur. Les autres comptes se créent sur invitation, dans « Équipe ».
 Pour mettre à jour : `git pull && ./installer.sh`. La base est gardée.
 
+### Sur son ordinateur
+
+    ./installer.sh --local
+
+Le site répond à http://localhost:8000, sur cet ordinateur seulement. Port déjà pris : `PORT_LOCAL=8010 ./installer.sh --local`.
+Claude Code installé sur la même machine peut s'y connecter. Les connecteurs du site ou de l'application Claude non : ils ont besoin d'une adresse HTTPS publique.
+
 **Sauvegardes** : une par jour dans `sauvegardes/`, gardée un mois. Elles restent sur le même serveur : copiez-les ailleurs.
 Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie --clean --if-exists < sauvegardes/FICHIER.dump`
 
