@@ -47,6 +47,18 @@ Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie 
 **Importer des lectures faites hors du site** : `docker compose exec -T site python importer_lectures.py < lectures.json`.
 Elles alimentent les fiches, avec la mention « pas encore contrôlée », et ne valident aucune vue. Une vue validée sur le site les remplace.
 
+### Familles du pilote
+
+`/familles` permet de rechercher une personne sans compte et d’explorer son arbre. L’édition est produite dans PostgreSQL à partir des sources datées jusqu’en 1906, choisies parmi les trois communes du pilote. Pour publier Mestry, Castilly et Les Oubeaux :
+
+    docker compose exec -T site python publier_pilote.py --commune 14428 --commune 14142 --commune 14481
+
+Par défaut, seules les lectures validées sont éligibles. Pour publier le pilote à titre provisoire, ajoutez `--inclure-imports`. Ses sources apparaîtront avec la mention « Lecture du pilote à contrôler ». Relancez la commande après une correction ou une validation pour actualiser l’édition. L’option `--retirer` permet de la retirer.
+
+Le fichier HTML historique contient des indications des tables décennales. Simulez leur rapprochement avec `docker compose exec -T site python importer_tables_pilote.py < familles-mestry-castilly.html`, puis ajoutez `--appliquer` pour enregistrer les résultats. Ces indications sont réservées aux membres et attendent une vérification sur la source.
+
+`docker compose exec -T site python rapprocher_pilote.py < familles-mestry-castilly.html` compare les anciens rapprochements aux fiches recalculées. L’option `--appliquer` ajoute les paires retrouvées à la file de vérification. Les décisions déjà enregistrées sont conservées.
+
 ## Développer
 
     pip install -r requirements.txt pytest httpx

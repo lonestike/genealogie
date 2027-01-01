@@ -15,7 +15,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
-from . import comparaison, comptes, db, demelage, outils, travail
+from . import arbre, comparaison, comptes, db, demelage, outils, publication, tables_pilote, travail
 from .formats import Decision
 from .travail import Refus
 
@@ -106,9 +106,11 @@ def commune(req):
         regs = c.execute("SELECT * FROM registers WHERE commune = %s ORDER BY year_from, kind, id", (x["code"],)).fetchall()
         vois = c.execute("SELECT code, name, status FROM communes JOIN commune_status USING (code) WHERE code = ANY(%s) ORDER BY name", (x["neighbours"],)).fetchall()
         bilan = demelage.bilan(c, x["code"])
+        familles_publiees = x["code"] in publication.etat(c)
     for r in regs:
         r["lots"] = [l for l in lots if l["register_id"] == r["id"]]
-    return page(req, "commune.html", x=x, inventaire=next(l for l in lots if l["register_id"] is None), registres=regs, voisines=vois, bilan=bilan)
+    return page(req, "commune.html", x=x, inventaire=next(l for l in lots if l["register_id"] is None),
+                registres=regs, voisines=vois, bilan=bilan, familles_publiees=familles_publiees)
 
 
 # --- lots ------------------------------------------------------------------------------------------
@@ -210,6 +212,32 @@ def a_valider(req):
 
 # --- personnes -------------------------------------------------------------------------------------
 
+@route("/familles")
+def familles(req):
+    q, commune = req.query_params.get("q", "").strip()[:200], req.query_params.get("commune", "").strip()[:10]
+    with db.tx() as c:
+        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        communes = publication.etat(c)
+        gens = publication.chercher(c, q, commune) if q or commune else None
+    return page(req, "familles.html", q=q, commune=commune, communes=communes, gens=gens,
+                limite=publication.LIMITE_RECHERCHE)
+
+
+@route("/famille/{id:uuid}")
+def famille(req):
+    uid = req.path_params["id"]
+    with db.tx() as c:
+        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        x = publication.fiche(c, uid)
+        if not x:
+            raise HTTPException(404, "Fiche absente de l’édition publique.")
+        if x["id"] != uid:
+            return RedirectResponse(f"/famille/{x['id']}", 302)
+        graphique = arbre.construire(c, uid, lire_liens=publication.liens_arbre,
+                                     lire_personnes=publication.personnes_arbre)
+    return page(req, "famille.html", x=x, arbre=graphique)
+
+
 @route("/personnes", acces="membre")
 def personnes(req):
     q, commune = req.query_params.get("q", "").strip()[:200], req.query_params.get("commune", "").strip()[:100]
@@ -218,7 +246,11 @@ def personnes(req):
 
 @route("/personne/{id:int}", acces="membre")
 def personne(req):
-    return page(req, "personne.html", x=demelage.fiche(req.path_params["id"]))
+    x = demelage.fiche(req.path_params["id"])
+    with db.tx() as c:
+        graphique = arbre.construire(c, x["personne"])
+        tables = tables_pilote.fiche(c, [d["mention"] for d in x["documents"]], personne=x["personne"])
+    return page(req, "personne.html", x=x, arbre=graphique, tables=tables)
 
 
 @route("/lien/{id:int}", acces="membre")

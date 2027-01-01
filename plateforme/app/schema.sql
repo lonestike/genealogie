@@ -100,6 +100,13 @@ CREATE TABLE IF NOT EXISTS mentions (                 -- un nom sur une page, pa
   person bigint);                                     -- calculé : la plus petite mention de la même personne
 CREATE INDEX IF NOT EXISTS mentions_record ON mentions (record_id);
 CREATE INDEX IF NOT EXISTS mentions_person ON mentions (person);
+CREATE TABLE IF NOT EXISTS pilot_index_entries (
+  source_key text PRIMARY KEY, notice_type text NOT NULL CHECK (notice_type IN ('death', 'marriage')),
+  notice_date text NOT NULL DEFAULT '', place text NOT NULL, wording text NOT NULL,
+  status text NOT NULL CHECK (status IN ('matched', 'unmatched', 'ambiguous')),
+  mention_id bigint REFERENCES mentions ON DELETE SET NULL,
+  anchor_search text NOT NULL DEFAULT '', anchor_page_url text NOT NULL DEFAULT '', evidence jsonb NOT NULL);
+CREATE INDEX IF NOT EXISTS pilot_index_mention ON pilot_index_entries (mention_id);
 CREATE TABLE IF NOT EXISTS relations (                -- a est « type » de b, écrit dans le registre
   a bigint NOT NULL REFERENCES mentions ON DELETE CASCADE, b bigint NOT NULL REFERENCES mentions ON DELETE CASCADE,
   type text NOT NULL, wording text NOT NULL DEFAULT '',
@@ -138,6 +145,21 @@ CREATE TABLE IF NOT EXISTS reread_answers (
   user_id bigint NOT NULL REFERENCES users, agent text NOT NULL, model text NOT NULL, lease_id uuid,
   value text, note text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());   -- value NULL = illisible
 CREATE INDEX IF NOT EXISTS reread_answers_reread ON reread_answers (reread_id);
+
+-- Édition publique. Seul l'outil de publication y copie les éléments retenus.
+CREATE TABLE IF NOT EXISTS publication_personnes (
+  id uuid PRIMARY KEY, nom text NOT NULL, naissance text NOT NULL, annee int,
+  recherche text NOT NULL, communes text[] NOT NULL, fiche jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS publication_identifiants (
+  mention bigint PRIMARY KEY, id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  personne uuid REFERENCES publication_personnes ON DELETE SET NULL);
+CREATE INDEX IF NOT EXISTS publication_identifiants_personne ON publication_identifiants (personne);
+CREATE TABLE IF NOT EXISTS publication_parentes (
+  enfant uuid NOT NULL REFERENCES publication_personnes ON DELETE CASCADE,
+  parent uuid NOT NULL REFERENCES publication_personnes ON DELETE CASCADE,
+  preuve text NOT NULL CHECK (preuve IN ('acte', 'recensement')),
+  PRIMARY KEY (enfant, parent, preuve), CHECK (enfant <> parent));
+CREATE INDEX IF NOT EXISTS publication_parentes_parent ON publication_parentes (parent);
 
 -- 5. ÉTAT D'UNE COMMUNE, toujours déduit des lots : personne ne le saisit.
 DROP VIEW IF EXISTS commune_status;

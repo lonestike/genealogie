@@ -9,6 +9,7 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 
 ACCEPTE, DOUTEUX, ECART_MAX = 9, 7, 3
+RANG_DECISION = {"human": 0, "agents": 1, "rules": 2}
 PROCHES = {"spouse": "conjoint", "parent": "parent", "child": "enfant", "sibling": "frère ou sœur"}
 
 
@@ -193,6 +194,10 @@ def rapprocher(M, decides, permis=lambda a, b: True):
                  and len(rivaux[i, groupe(M[j])]) == 1 == len(rivaux[j, groupe(M[i])])}
         connus |= seuls
     return {p: (r[0], r[1] + ["seul candidat"], "accepted") if p in seuls and r[2] == "open" else r[:3] for p, r in R.items()}
+
+
+def ecart_naissance(a, b):
+    return bool(a and b and abs(a - b) > ECART_MAX)
 
 
 def regrouper(M, liens):
