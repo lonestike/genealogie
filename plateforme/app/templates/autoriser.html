@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titre %}Autoriser un agent{% endblock %}
+{% block contenu %}
+<h1>Autoriser {{ client }} ?</h1>
+<p>Cet agent pourra réserver des lots et rendre des lectures au nom de {{ moi.name }}.</p>
+<p>Après votre accord, vous serez renvoyé vers <b>{{ hote }}</b>.{% if hote in ("localhost", "127.0.0.1", "::1") %} C'est un programme de cet ordinateur : n'acceptez que si vous venez de lancer la connexion.{% else %} N'acceptez que si vous reconnaissez cette adresse.{% endif %}</p>
+<form method="post" action="/autoriser" class="rang"><input type="hidden" name="demande" value="{{ ref }}"><button class="fort" name="accord" value="1">Autoriser</button><button name="accord" value="0">Refuser</button></form>
+{% endblock %}

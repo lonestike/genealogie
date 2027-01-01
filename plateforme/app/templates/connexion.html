@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titre %}Se connecter{% endblock %}
+{% block contenu %}
+<h1>Se connecter</h1>
+{% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>{% endif %}
+<form method="post" action="/connexion" class="etroit"><input type="hidden" name="suite" value="{{ suite }}">
+<label class="champ">Nom<input name="nom" required autocomplete="username" value="{{ nom_saisi or '' }}"></label>
+<label class="champ">Mot de passe<input name="mdp" type="password" required autocomplete="current-password"></label>
+<button class="fort">Se connecter</button></form>
+<p class="doux">Les comptes se créent sur invitation d'un administrateur.</p>
+{% endblock %}

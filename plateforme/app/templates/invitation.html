@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titre %}Créer mon compte{% endblock %}
+{% block contenu %}
+<h1>Créer mon compte</h1>
+<p>Vous êtes invité comme {{ ROLES[role] }}.</p>
+{% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>{% endif %}
+<form method="post" class="etroit">
+<label class="champ">Nom affiché à l'équipe<input name="nom" required minlength="2" maxlength="60" autocomplete="username" value="{{ nom_saisi or '' }}"></label>
+<label class="champ">Mot de passe, 10 caractères au moins<input name="mdp" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></label>
+<button class="fort">Créer mon compte</button></form>
+{% endblock %}

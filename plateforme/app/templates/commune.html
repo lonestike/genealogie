@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titre %}{{ x.name }} : avancement{% endblock %}
+{% macro lot(l) %}<a class="lot {{ l.stage }}{{ ' pris' if l.pris }}" href="/lot/{{ l.id }}" title="{{ ETAPES[l.stage] }}{{ ', réservé' if l.pris }}">{{ l.view_from }}{% if l.view_to != l.view_from %}-{{ l.view_to }}{% endif %}<span class="cache"> {{ ETAPES[l.stage] }}{{ ', réservé' if l.pris }}</span></a>{% endmacro %}
+{% block contenu %}
+<h1>{{ x.name }} <span class="etat {{ x.status }}">{{ STATUTS[x.status] }}</span></h1>
+{% if x.parent_name %}<p class="doux">Aujourd'hui rattachée à {{ x.parent_name }}.</p>{% endif %}
+{% if x.lots %}
+<p><progress max="{{ x.views }}" value="{{ x.views_validated }}"></progress> {{ x.views_validated }} vues validées sur {{ x.views }}</p>
+<dl class="chiffres">
+<div><dt>À lire</dt><dd>{{ x.to_read }}</dd></div><div><dt>À contre-lire</dt><dd>{{ x.to_check }}</dd></div>
+<div><dt>En litige</dt><dd>{{ x.disputed }}</dd></div><div><dt>Validés</dt><dd>{{ x.validated }}</dd></div><div><dt>Réservés</dt><dd>{{ x.leased }}</dd></div>
+</dl>
+{% endif %}
+<h2>Inventaire des registres</h2>
+<p>{% if inventaire.stage == "validated" %}La liste des registres est validée.{% else %}La liste complète des registres est {{ {"reading": "à établir", "second_reading": "à contrôler par une deuxième personne", "arbitration": "en litige"}[inventaire.stage] }}{{ ", et réservée en ce moment" if inventaire.pris }}. Les lots de lecture seront créés une fois la liste validée.{% endif %}
+<a href="/lot/{{ inventaire.id }}">Voir l'inventaire</a></p>
+<h2>Registres</h2>
+{% if registres and x.lots %}<p class="legende-lots"><span class="lot reading">à lire</span> <span class="lot second_reading">à contre-lire</span> <span class="lot arbitration">en litige</span> <span class="lot validated">validé</span> <span class="lot reading pris">réservé</span></p>{% endif %}
+{% for r in registres %}
+<section class="registre">
+<h3><a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.title }}</a></h3>
+<p class="doux">{{ GENRES[r.kind] }}{% if r.n_views %}, {{ r.n_views }} vues{% else %}, nombre de vues à relever{% endif %}{% if r.credit %}. Source : {{ r.credit }}{% endif %}</p>
+{% if r.lots %}<div class="lots" aria-label="Lots, par numéros de vues">{% for l in r.lots %}{{ lot(l) }}{% endfor %}</div>{% endif %}
+</section>
+{% else %}<p>Aucun registre repéré pour l'instant.</p>{% endfor %}
+<h2>Communes voisines</h2>
+<ul class="puces">{% for v in voisines %}<li><a href="/commune/{{ v.code }}"><span class="point {{ v.status }}"></span>{{ v.name }}</a> <span class="doux">{{ STATUTS[v.status] }}</span></li>{% endfor %}</ul>
+{% if moi %}<form method="post" action="/region"><input type="hidden" name="communes" value="{{ x.code }}"><label class="case"><input type="checkbox" name="voisines" value="1" checked> Avec les voisines</label><button class="fort">Confier {{ x.name }} à mon agent</button></form>{% endif %}
+{% endblock %}
