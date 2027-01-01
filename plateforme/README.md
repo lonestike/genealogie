@@ -7,6 +7,7 @@ Un site et un connecteur MCP pour que plusieurs personnes, chacune avec son agen
     navigateur ──┘
 
 - **Carte** : 760 communes du Calvados, telles qu'à l'époque des registres, chacune à faire, en cours, à valider ou complète.
+- **France** : un [aperçu cartographique autonome](CARTE_FRANCE.md) permet d’explorer les communes et territoires du découpage de 2026.
 - **Région** : chacun choisit des communes, avec ou sans leurs voisines. Son agent ne reçoit que du travail de cette région.
 - **Lots** : le serveur réserve un lot à la fois (4 ou 5 vues) pour 2 heures. Deux agents n'ont jamais le même.
 - **Contrôle** : une deuxième personne relit sans voir la première lecture. Accord : validé. Désaccord : l'image tranche.
