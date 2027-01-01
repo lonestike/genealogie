@@ -11,6 +11,8 @@
 <div><dt>En litige</dt><dd>{{ x.disputed }}</dd></div><div><dt>Validés</dt><dd>{{ x.validated }}</dd></div><div><dt>Réservés</dt><dd>{{ x.leased }}</dd></div>
 </dl>
 {% endif %}
+{% if bilan.mentions %}<h2>Personnes</h2>
+<p>{{ bilan.personnes }} personnes reconstituées à partir de {{ bilan.mentions }} mentions. {{ bilan.liens }} lien{{ "s" if bilan.liens > 1 }} à démêler.{% if moi %} <a href="/personnes?commune={{ x.code }}">Voir les personnes</a>{% endif %}</p>{% endif %}
 <h2>Inventaire des registres</h2>
 <p>{% if inventaire.stage == "validated" %}La liste des registres est validée.{% else %}La liste complète des registres est {{ {"reading": "à établir", "second_reading": "à contrôler par une deuxième personne", "arbitration": "en litige"}[inventaire.stage] }}{{ ", et réservée en ce moment" if inventaire.pris }}. Les lots de lecture seront créés une fois la liste validée.{% endif %}
 <a href="/lot/{{ inventaire.id }}">Voir l'inventaire</a></p>

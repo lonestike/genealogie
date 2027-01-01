@@ -134,3 +134,26 @@ class Decision(Base):
     difference: int = Field(description="Numéro du désaccord")
     choice: Literal["a", "b", "autre", "illisible"]
     value: Long = Field("", description="Seulement pour « autre » : ce que vous lisez sur l'image")
+
+
+CHAMPS_FICHE = ("date", "number", "house", "household", "street")
+
+
+class Relire(Base):
+    mention: int = Field(description="Numéro de la mention à relire")
+    champ: Literal["surname", "given", "age", "birth_date", "birth_place", "occupation", "residence", "mention", "line",
+                   "date", "number", "house", "household", "street"]
+    question: Texte = Field(min_length=5, description="Ce qu'il faut regarder. N'écrivez pas la valeur actuelle : la relecture se fait en aveugle.")
+
+
+class DecisionLien(Base):
+    lien: int
+    verdict: Literal["meme", "different", "indecidable", "relire"]
+    raison: Texte = Field(min_length=5, description="Les faits qui décident, en une ou deux phrases")
+    relire: Relire | None = Field(None, description="Seulement avec « relire »")
+
+    @model_validator(mode="after")
+    def coherent(self):
+        if (self.verdict == "relire") != (self.relire is not None):
+            raise ValueError(f"lien {self.lien} : « relire » se remplit avec le verdict « relire », et seulement avec lui")
+        return self

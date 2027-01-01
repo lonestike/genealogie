@@ -85,15 +85,22 @@ def etat_region(user_id, communes=None, voisines=None):
 
 # --- réserver --------------------------------------------------------------------------------------
 
+def verifier_limite(c, user_id):
+    """Verrouille la personne : deux demandes simultanées ne peuvent pas dépasser sa limite."""
+    if not c.execute("SELECT 1 FROM users WHERE id = %s AND active FOR UPDATE", (user_id,)).fetchone():
+        raise Refus("Ce compte est désactivé.")
+    n = c.execute("""SELECT count(DISTINCT lease_id) n FROM (
+                       SELECT lease_id, leased_by, leased_until FROM lots UNION ALL SELECT lease_id, leased_by, leased_until FROM links
+                       UNION ALL SELECT lease_id, leased_by, leased_until FROM rereads) x
+                     WHERE leased_by = %s AND leased_until > now()""", (user_id,)).fetchone()["n"]
+    if n >= LOTS_MAX:
+        raise Refus(f"Vous avez déjà {n} lots réservés. Rendez-en un ou libérez-le avant d'en prendre un autre.")
+
+
 def prendre(user_id, communes=None, voisines=None, etapes=None):
     """Réserve le lot le plus utile de la région : finir ce qui est commencé avant d'ouvrir du neuf."""
     with tx() as c:
-        # verrou sur la personne : deux demandes simultanées ne peuvent pas dépasser sa limite
-        if not c.execute("SELECT 1 FROM users WHERE id = %s AND active FOR UPDATE", (user_id,)).fetchone():
-            raise Refus("Ce compte est désactivé.")
-        n = c.execute("SELECT count(*) n FROM lots WHERE leased_by = %s AND leased_until > now()", (user_id,)).fetchone()["n"]
-        if n >= LOTS_MAX:
-            raise Refus(f"Vous avez déjà {n} lots réservés. Rendez-en un ou libérez-le avant d'en prendre un autre.")
+        verifier_limite(c, user_id)
         choix, z = region_de(c, user_id, communes, voisines)
         lot = c.execute(
             """SELECT l.id FROM lots l, settings s
@@ -287,10 +294,11 @@ def verrouiller(c, lot_id):
 
 
 def valider(c, lot_id, resultat, comment, user_id):
-    l = c.execute("""UPDATE lots SET stage = 'validated', result = %s, validated_how = %s, validated_by = %s, validated_at = now(),
+    l = c.execute("""UPDATE lots SET stage = 'validated', indexed = false, result = %s, validated_how = %s, validated_by = %s, validated_at = now(),
                      lease_id = NULL, leased_by = NULL, leased_until = NULL WHERE id = %s RETURNING *""",
                   (Jsonb(resultat), comment, user_id, lot_id)).fetchone()
     noter(c, user_id, lot_id, "validé", comment)
+    c.execute("UPDATE settings SET relink = true")
     if l["register_id"] is None:
         # après un renvoi, un registre absent du nouvel inventaire disparaît, sauf si quelqu'un l'a déjà lu ou réservé
         partis = [r["id"] for r in c.execute(
@@ -338,6 +346,7 @@ def renvoyer(user, lot_id, raison):
             raise Refus("Ce lot est déjà à lire.")
         c.execute("UPDATE readings SET discarded = true WHERE lot_id = %s", (lot_id,))
         c.execute("DELETE FROM differences WHERE lot_id = %s", (lot_id,))
-        c.execute("""UPDATE lots SET stage = 'reading', result = NULL, validated_how = NULL, validated_by = NULL, validated_at = NULL,
+        c.execute("""UPDATE lots SET stage = 'reading', indexed = false, result = NULL, validated_how = NULL, validated_by = NULL, validated_at = NULL,
                      lease_id = NULL, leased_by = NULL, leased_until = NULL WHERE id = %s""", (lot_id,))
         noter(c, user["id"], lot_id, "renvoyé", raison[:500])
+        c.execute("UPDATE settings SET relink = true")

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titre %}{{ x.nom }}{% endblock %}
+{% macro notes(ns) %}{% for n in ns if n %} <a class="note" href="#document-{{ n }}" title="Document {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
+{% macro proche(g) %}<a href="/personne/{{ g.personne }}">{{ g.nom }}</a>{% if g.naissance %} <span class="doux">{{ g.naissance|jour }}</span>{% endif %}{% endmacro %}
+{% macro arbre(gs) %}<ul class="arbre">{% for g in gs %}<li>{{ proche(g) }}{% if g.parents %}{{ arbre(g.parents) }}{% endif %}</li>{% endfor %}</ul>{% endmacro %}
+{% block contenu %}
+<h1>{{ x.nom }}</h1>
+{% if x.naissance %}<p>Naissance : {{ x.naissance|jour }}</p>{% endif %}
+<h2>{{ x.documents|length }} document{{ "s" if x.documents|length > 1 }}</h2>
+<ol class="documents">{% for d in x.documents %}<li id="document-{{ d.n }}"><p><b>{{ d.source.document|capitalize }} {{ d.source.date|jour }}</b>, {{ d.source.commune }} : {{ d.nom }}{% if d.dans_l_acte %}, {{ d.dans_l_acte }}{% endif %}{% if d.age %}, {{ d.age }}{{ " ans" if d.age.isdecimal() }}{% endif %}{% if d.metier %}, {{ d.metier }}{% endif %}<br>
+<a href="{{ d.source.lien }}" rel="noopener noreferrer" target="_blank">{{ d.source.repere }}</a> <span class="doux">{{ d.source.registre }}{% if d.source.credit %}. {{ d.source.credit }}{% endif %}</span>
+{% if d.douteux %}<br><span class="erreur">Lecture douteuse : {% for c in d.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}</p></li>{% endfor %}</ol>
+<h2>Faits</h2>
+<dl class="faits">{% for t, vs in x.faits.items() %}<div><dt>{{ t }}</dt><dd>{% for v in vs %}<span>{{ v.valeur|jour }}{% if v.desaccord %} <b class="erreur">en désaccord</b>{% endif %}{{ notes(v.sources) }}</span>{% endfor %}</dd></div>{% endfor %}</dl>
+{% if x.famille %}<h2>Famille</h2>
+<dl class="faits">{% for t, gs in x.famille.items() %}<div><dt>{{ t }}</dt><dd>{% for g in gs %}<span>{{ proche(g) }}{{ notes(g.sources) }}{% if not g.sources %} <span class="doux">(même parent)</span>{% endif %}</span>{% endfor %}</dd></div>{% endfor %}</dl>{% endif %}
+{% if x.ascendance %}<h2>Ascendance</h2>{{ arbre(x.ascendance) }}{% endif %}
+{% if x.doutes %}<h2>À vérifier</h2>
+<ul class="liste">{% for d in x.doutes %}<li><a href="/lien/{{ d.lien }}">Peut-être aussi <b>{{ d.autre.nom }}</b>{% if d.autre.naissance %}, {{ d.autre.naissance|jour }}{% endif %}, {{ d.autre.source.document }} {{ d.autre.source.date|jour }}, {{ d.autre.source.commune }} <span class="doux">{{ d.etat }}</span></a></li>{% endfor %}</ul>{% endif %}
+{% if x.liens %}<details><summary>Pourquoi ces documents sont réunis</summary>
+<ul class="liste">{% for l in x.liens %}<li><a href="/lien/{{ l.lien }}">Documents {{ l.a }} et {{ l.b }}</a> <span class="doux">{{ {"rules": "règles automatiques", "agents": "avis de deux agents", "human": "un validateur"}[l.par] }} : {{ l.preuves|join(", ") }}</span></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

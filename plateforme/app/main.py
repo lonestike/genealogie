@@ -1,6 +1,8 @@
 """Le site : carte, communes, lots, équipe, connexion des agents. Le connecteur MCP est servi à /mcp."""
 import logging
 import os
+import re
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -13,7 +15,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
-from . import comparaison, comptes, db, outils, travail
+from . import comparaison, comptes, db, demelage, outils, travail
 from .formats import Decision
 from .travail import Refus
 
@@ -22,9 +24,10 @@ URL = os.environ.get("SITE_URL", "http://localhost:8000").rstrip("/")
 SUR = URL.startswith("https://")
 COOKIE = "__Host-session" if SUR else "session"
 journal = logging.getLogger("uvicorn.error")
+CHAMPS = {**comparaison.CHAMPS, **comparaison.FICHE, "line": "numéro de ligne", "residence": "domicile"}
 modeles = Jinja2Templates(ICI / "templates")
 modeles.env.globals.update(STATUTS=travail.STATUTS, ETAPES=travail.ETAPES, GENRES=travail.GENRES, ROLES=comptes.ROLES,
-                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, URL=URL)
+                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, VERDICTS=demelage.VERDICTS, ETATS=demelage.ETATS, CHAMPS=CHAMPS, URL=URL)
 modeles.env.filters["quand"] = lambda d: d.strftime("%d/%m/%Y à %H:%M UTC") if d else ""
 
 
@@ -102,9 +105,10 @@ def commune(req):
         lots = c.execute("SELECT *, leased_until > now() AS pris FROM lots WHERE commune = %s ORDER BY register_id NULLS FIRST, view_from", (x["code"],)).fetchall()
         regs = c.execute("SELECT * FROM registers WHERE commune = %s ORDER BY year_from, kind, id", (x["code"],)).fetchall()
         vois = c.execute("SELECT code, name, status FROM communes JOIN commune_status USING (code) WHERE code = ANY(%s) ORDER BY name", (x["neighbours"],)).fetchall()
+        bilan = demelage.bilan(c, x["code"])
     for r in regs:
         r["lots"] = [l for l in lots if l["register_id"] == r["id"]]
-    return page(req, "commune.html", x=x, inventaire=next(l for l in lots if l["register_id"] is None), registres=regs, voisines=vois)
+    return page(req, "commune.html", x=x, inventaire=next(l for l in lots if l["register_id"] is None), registres=regs, voisines=vois, bilan=bilan)
 
 
 # --- lots ------------------------------------------------------------------------------------------
@@ -155,6 +159,16 @@ def resume(v):
 
 
 modeles.env.filters["resume"] = resume
+MOIS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
+
+
+def jour(d):
+    """1888-11-09 devient « 9 novembre 1888 ». Un texte qui n'est pas une date reste tel quel."""
+    m = re.fullmatch(r"(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?", d)
+    return f"{'1er ' if m[3] == '01' else f'{int(m[3])} ' if m[3] else ''}{MOIS[int(m[2]) - 1]} {m[1]}" if m else d
+
+
+modeles.env.filters["jour"] = jour
 
 
 @route("/lot/{id:int}/valider", acces="membre", post=True)
@@ -185,7 +199,55 @@ def a_valider(req):
         r = c.execute("""SELECT l.id, l.stage, l.view_from, l.view_to, c.name, r.title, (SELECT count(*) FROM differences d WHERE d.lot_id = l.id) AS n
                          FROM lots l JOIN communes c ON c.code = l.commune LEFT JOIN registers r ON r.id = l.register_id
                          WHERE l.stage IN ('second_reading', 'arbitration') ORDER BY l.stage, c.name, l.id LIMIT 300""").fetchall()
-    return page(req, "a_valider.html", lots=r)
+        liens = c.execute("""SELECT l.*, (SELECT count(*) FROM judgements j WHERE j.link_id = l.id AND NOT discarded) AS avis FROM links l
+                             JOIN mentions x ON x.id = l.a JOIN mentions y ON y.id = l.b WHERE x.person IS NOT NULL AND y.person IS NOT NULL
+                               AND (l.status IN ('open', 'undecided') OR l.conflict)
+                             ORDER BY l.conflict DESC, l.status = 'undecided' DESC, avis DESC, l.score DESC, l.id LIMIT 100""").fetchall()
+        relectures = c.execute("SELECT * FROM rereads WHERE status IN ('open', 'disputed') ORDER BY status, id LIMIT 100").fetchall()
+        cartes = demelage.cartes(c, [x for l in liens for x in (l["a"], l["b"])] + [x["mention_id"] for x in relectures])
+    return page(req, "a_valider.html", lots=r, liens=liens, relectures=relectures, cartes=cartes)
+
+
+# --- personnes -------------------------------------------------------------------------------------
+
+@route("/personnes", acces="membre")
+def personnes(req):
+    q, commune = req.query_params.get("q", "").strip()[:200], req.query_params.get("commune", "").strip()[:100]
+    return page(req, "personnes.html", q=q, commune=commune, gens=demelage.chercher(q, [commune] if commune else None) if q or commune else None)
+
+
+@route("/personne/{id:int}", acces="membre")
+def personne(req):
+    return page(req, "personne.html", x=demelage.fiche(req.path_params["id"]))
+
+
+@route("/lien/{id:int}", acces="membre")
+def lien(req):
+    i = req.path_params["id"]
+    with db.tx() as c:
+        l = c.execute("SELECT l.*, u.name AS par FROM links l LEFT JOIN users u ON u.id = l.user_id WHERE l.id = %s", (i,)).fetchone()
+        if not l:
+            raise HTTPException(404, "Lien inconnu.")
+        cs = demelage.cartes(c, [l["a"], l["b"]])
+        avis = c.execute("SELECT j.*, u.name FROM judgements j JOIN users u ON u.id = j.user_id WHERE link_id = %s ORDER BY j.id", (i,)).fetchall()
+        rel = c.execute("SELECT * FROM rereads WHERE %s = ANY(links) ORDER BY id", (i,)).fetchall()
+    juge = req.state.moi["role"] in ("admin", "validator")
+    # tant que le lien est ouvert, les avis ne sont montrés qu'aux validateurs et à leurs auteurs
+    visibles = [a for a in avis if juge or l["status"] not in ("open", "waiting") or a["user_id"] == req.state.moi["id"]]
+    return page(req, "lien.html", l=l, cotes=[cs[l["a"]], cs[l["b"]]], avis=visibles, n_avis=len(avis), relectures=rel, juge=juge)
+
+
+@route("/lien/{id:int}", acces="membre", post=True)
+def lien_juger(req):
+    demelage.juger_sur_le_site(req.state.moi, req.path_params["id"], req.state.form.get("verdict", ""))
+    return RedirectResponse(f"/lien/{req.path_params['id']}", 303)
+
+
+@route("/relecture/{id:int}", acces="membre", post=True)
+def relecture(req):
+    f = req.state.form
+    demelage.trancher_relecture(req.state.moi, req.path_params["id"], f.get("valeur", "")[:500], f.get("illisible") == "1")
+    return RedirectResponse("/a-valider", 303)
 
 
 # --- agents ----------------------------------------------------------------------------------------
@@ -194,7 +256,7 @@ def page_agent(req, jeton=None):
     m = req.state.moi
     with db.tx() as c:
         reg = c.execute("SELECT code, name FROM communes WHERE code = ANY(%s) ORDER BY name", (m["focus"],)).fetchall()
-    return page(req, "agent.html", connexions=comptes.connexions(m["id"]), region=reg, lots=travail.mes_lots(m["id"]), jeton=jeton)
+    return page(req, "agent.html", connexions=comptes.connexions(m["id"]), region=reg, lots=travail.mes_lots(m["id"]) + demelage.reserves(m["id"]), jeton=jeton)
 
 
 @route("/agent", acces="membre")
@@ -217,7 +279,9 @@ def agent_revoquer(req):
 
 @route("/agent/liberer", acces="membre", post=True)
 def agent_liberer(req):
-    travail.liberer(req.state.moi["id"], req.state.form.get("bail", ""), "depuis le site")
+    bail = req.state.form.get("bail", "")
+    if not demelage.liberer(req.state.moi["id"], bail):
+        travail.liberer(req.state.moi["id"], bail, "depuis le site")
     return RedirectResponse("/agent", 303)
 
 
@@ -374,8 +438,13 @@ def creer_app():
         lien = await run_in_threadpool(comptes.premiere_invitation)
         if lien:
             journal.info("Premier compte administrateur : %s/invitation/%s", URL, lien)
+        arret = threading.Event()
+        fond = threading.Thread(target=demelage.en_fond, args=(arret,), daemon=True)
+        fond.start()
         async with interne(a):
             yield
+        arret.set()
+        await run_in_threadpool(fond.join, 30)
         await run_in_threadpool(db.fermer)
     app.router.lifespan_context = vie
     return app

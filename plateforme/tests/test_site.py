@@ -173,3 +173,36 @@ def test_toutes_les_pages_s_affichent(gens, site):
     for u in ("/", "/commune/14428", "/a-valider", "/agent", "/equipe", "/connexion", "/procedure", "/api/etats", "/api/contours", "/static/carte.js"):
         assert k.get(u).status_code == 200, u
     assert k.get("/commune/99999").status_code == 404
+
+
+def test_demelage_par_le_reseau(site, gens):
+    """Le calcul se fait tout seul après une validation, un agent juge, et les pages montrent les sources."""
+    from test_demelage import doute, famille, mention
+    famille(), doute()
+    for n in ("Anne", "Bruno"):
+        jeton = comptes.jeton_personnel(gens[n]["id"], "test", site + "/mcp")
+        l = asyncio.run(appeler(site, jeton, "prendre_lot", communes=["Vouilly"], travail_voulu="demelage"))
+        assert l["travail"] == "démêlage"
+        assert asyncio.run(appeler(site, jeton, "mes_lots"))["lots"][0]["bail"] == l["bail"]
+        r = asyncio.run(appeler(site, jeton, "rendre_demelage", bail=l["bail"], modele="essai",
+                                verdicts=[dict(lien=x["lien"], verdict="meme", raison="même métier") for x in l["liens"]]))
+        assert "Verdicts" in r["message"]
+    for _ in range(100):
+        if mention("Gatien", "1896")["person"] == mention("Gatien", "1901")["person"]:
+            break
+        time.sleep(0.1)
+    i = mention("Zélie", "1906")["id"]
+    f = asyncio.run(appeler(site, jeton, "fiche_personne", personne=i))
+    assert len(f["documents"]) == 2
+    m, a = client(site, gens["Anne"]), client(site, gens["Admin"])
+    page = m.get(f"/personne/{i}").text
+    assert "vue-1" in page and "maison 4" in page and "en désaccord" in page and f"""<a href="/personne/{mention("Octavie", "1886")["id"]}">Octavie Tourval</a>""" in page and "2 mars 1886" in page
+    assert "Zélie Brécourt" in m.get("/personnes?q=brecourt").text and "2 documents" in m.get("/personnes?commune=Vouilly").text
+    assert "personnes reconstituées" in m.get("/commune/14763").text
+    with db.tx() as c:
+        lien = c.execute("SELECT id FROM links WHERE decided_by = 'agents'").fetchone()["id"]
+    assert "même métier" in m.get(f"/lien/{lien}").text
+    assert m.post(f"/lien/{lien}", data={"verdict": "different"}).status_code == 400
+    assert a.post(f"/lien/{lien}", data={"verdict": "different"}).status_code == 303
+    assert client(site).get(f"/personne/{i}").status_code == 303                  # réservé aux membres
+    assert a.get("/a-valider").status_code == 200 and m.get("/personne/999999").status_code == 400
