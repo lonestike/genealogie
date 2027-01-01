@@ -32,7 +32,8 @@ def test_familles_publiques_et_identifiants_stables(gens, site):
         fiche = anonyme.get(f"/famille/{uid}")
         assert fiche.status_code == 200
         assert "Arbre familial" in fiche.text and "Public Testier" in fiche.text
-        assert 'class="documents documents-details"' in fiche.text and '<ol class="documents">' not in fiche.text
+        assert "Vue compacte" in fiche.text and "Arbre graphique" in fiche.text and "Édition publique" in fiche.text
+        assert "À faire" not in fiche.text and "/personne/" not in fiche.text and '<ol class="documents">' not in fiche.text
         assert "1930" not in fiche.text and "Privee" not in fiche.text and "Domicile privé" not in fiche.text
         assert "Archives du Calvados (AD14)" in fiche.text
         assert anonyme.get(f"/personne/{identifiant}").status_code == 303

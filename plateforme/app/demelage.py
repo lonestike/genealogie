@@ -383,6 +383,22 @@ def fiche(mention):
                     plan=plan_familial(c, m["person"], asc, desc, famille))
 
 
+def affichage(x):
+    """Forme commune d'affichage d'une fiche membre : mêmes clés que publication.affichage.
+    Les documents deviennent {n, titre, date, commune, nom, detail, repere, lien, source_libelle, controle, douteux, personnes}."""
+    docs = []
+    for d in x["documents"]:
+        s = d["source"]
+        detail = ", ".join(v for v in (d["dans_l_acte"], f"{d['age']} ans" if d["age"] and d["age"].isdecimal() else d["age"], d["metier"]) if v)
+        docs.append(dict(n=d["n"], titre=s["document"], date=s["date"], commune=s["commune"], nom=d["nom"], detail=detail,
+                         repere=s["repere"], lien=s["lien"], source_libelle=s["registre"] + (f". {s['credit']}" if s["credit"] else ""),
+                         controle=bool(s["lot"]), douteux=d["douteux"], personnes=None))
+    for gs in x["famille"].values():
+        for g in gs:
+            g.setdefault("url", f"/personne/{g['personne']}")
+    return x | {"public": False, "documents": docs}
+
+
 def resume_personnes(c, ids):
     gens = defaultdict(list)
     lignes = c.execute("SELECT id, person FROM mentions WHERE person = ANY(%s) ORDER BY id", (list(ids),)).fetchall()
@@ -475,17 +491,18 @@ def descendance(c, personne, generations=3):
 def _chaine_ascendante(g):
     """Outline de haut en bas : l'ancêtre le plus haut d'abord, en suivant la première ligne de parents à chaque génération."""
     if not g["parents"]:
-        return {**g, "lien": "ascendant", "suite": []}
+        return {**g, "lien": "ascendant", "suite": [], "url": f"/personne/{g['personne']}"}
     haut = _chaine_ascendante(g["parents"][0])
     n = haut
     while n["suite"]:
         n = n["suite"][0]
-    n["suite"] = [{**g, "lien": "ascendant", "suite": []}]
+    n["suite"] = [{**g, "lien": "ascendant", "suite": [], "url": f"/personne/{g['personne']}"}]
     return haut
 
 
 def _plan_descendant(g, profondeur=0):
     return {**g, "lien": ("enfant", "petit-enfant", "arrière-petit-enfant")[min(profondeur, 2)],
+            "url": f"/personne/{g['personne']}",
             "suite": [_plan_descendant(e, profondeur + 1) for e in g["enfants"]]}
 
 
@@ -493,8 +510,9 @@ def plan_familial(c, personne, ascendance, descendance, famille):
     """Plan compact de la console : tronc ascendant, personne, fratrie au même niveau, descendants dessous.
     Les autres parents directs figurent comme branches séparées, faute de place sur le tronc."""
     centre = resume_personnes(c, [personne])[personne] | {"centre": True, "lien": "personne affichée",
+                                                          "url": f"/personne/{personne}",
                                                           "suite": [_plan_descendant(e) for e in descendance]}
-    fratrie = [{**g, "lien": "frère ou sœur", "suite": []} for g in famille.get("Frères et sœurs", [])]
+    fratrie = [{**g, "lien": "frère ou sœur", "suite": [], "url": f"/personne/{g['personne']}"} for g in famille.get("Frères et sœurs", [])]
     if not ascendance:
         return [centre, *fratrie]
     tronc = _chaine_ascendante(ascendance[0])
@@ -502,7 +520,7 @@ def plan_familial(c, personne, ascendance, descendance, famille):
     while n["suite"]:
         n = n["suite"][0]
     n["suite"] = [centre, *fratrie]
-    return [tronc, *[{**g, "lien": "ascendant", "suite": []} for g in ascendance[1:]]]
+    return [tronc, *[{**g, "lien": "ascendant", "suite": [], "url": f"/personne/{g['personne']}"} for g in ascendance[1:]]]
 
 
 def chercher(texte, communes=None, limite=100):

@@ -119,7 +119,7 @@ nav{margin-left:0}
 /* personnes */
 .documents{padding-left:26px}.documents li{margin:0 0 12px}.documents li:target{background:var(--feuille);outline:8px solid var(--feuille)}
 .documents summary{cursor:pointer}
-ul.documents-details{list-style:none;padding-left:0}ul.documents-details>li{margin-bottom:14px}.table-defile{overflow-x:auto;margin:12px 0}.table-defile table{min-width:600px}.table-defile th,.table-defile td{text-align:left;padding:8px;border-bottom:1px solid #d5dadb;vertical-align:top}
+.table-defile{overflow-x:auto;margin:12px 0}.table-defile table{min-width:600px}.table-defile th,.table-defile td{text-align:left;padding:8px;border-bottom:1px solid #d5dadb;vertical-align:top}
 .table-document .personne-courante{background:var(--feuille)}
 @media(max-width:700px){
   .table-defile table{min-width:0}
@@ -136,13 +136,7 @@ ul.documents-details{list-style:none;padding-left:0}ul.documents-details>li{marg
 .note{font-size:14px;vertical-align:super;line-height:0;padding:0 2px}
 .etablie{--c:var(--complete)}.partielle{--c:var(--a_valider)}.a_verifier{--c:var(--litige)}.a_confirmer{--c:var(--erreur)}
 .pastille{display:inline-block;width:11px;height:11px;border:1px solid var(--encre);border-radius:50%;background:var(--c);vertical-align:0}
-.controle{display:inline-flex;gap:7px;align-items:center;font-weight:500}
-.statut{border:2px solid var(--encre);background:var(--feuille);padding:14px 16px;margin:0 0 20px}
-.statut-entete{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
-.statut-entete p{margin:0;font-variant-numeric:tabular-nums}
-.statut-alertes{margin:10px 0 0;padding-left:20px}
-.statut-alertes li{margin:0 0 4px}
-.statut-liens{margin:10px 0 0}
+
 /* fiche personne — console (direction H) */
 .console{font-size:15.5px}
 .c-crumb{color:var(--doux);font-size:13.5px;margin:0 0 10px}
@@ -187,4 +181,4 @@ ul.documents-details{list-style:none;padding-left:0}ul.documents-details>li{marg
 .c-kv{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:10px 0 0}
 .c-kv dt{color:var(--doux)}.c-kv dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 .cotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.cotes h2{margin-top:0}
-@media(max-width:700px){.cotes{grid-template-columns:minmax(0,1fr)}.faits>div{grid-template-columns:minmax(0,1fr)}.statut-entete{align-items:flex-start}}
+@media(max-width:700px){.cotes{grid-template-columns:minmax(0,1fr)}.faits>div{grid-template-columns:minmax(0,1fr)}}
