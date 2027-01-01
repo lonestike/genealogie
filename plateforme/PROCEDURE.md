@@ -22,6 +22,10 @@ Vous aidez à transcrire les registres d'archives d'une région, commune par com
 
 - **Chaque source doit se retrouver sans chercher.** `page_url` est le lien qui ouvre la vue exacte, obligatoire. Ajoutez les repères que porte le registre : `side` (gauche ou droite), `page`, `number` (acte), `house` (maison), `household` (ménage), `street`, et `line` pour chaque personne.
 - Un repère que le registre ne porte pas s'écrit « absent ». Laissez vide celui que vous n'avez pas relevé. N'en déduisez aucun.
+- Recensement : donnez toujours `street` (rue, hameau ou section) avec `house`, `household` et `line`, car la numérotation peut repartir à 1 dans chaque hameau.
+- Une maison vide mais numérotée est un enregistrement `household` sans personne. Plusieurs ménages peuvent porter le même numéro de maison.
+- Un ménage à cheval sur deux vues donne un enregistrement par vue, avec `continues_next_view` puis `starts_previous_view`. Chaque personne reste sur la vue où elle est écrite. Répétez hameau, maison et ménage sur la seconde.
+- Un repère douteux s'écrit sans « ? » et son nom va dans `uncertain` de l'enregistrement (`line` : dans celui de la personne).
 - Une valeur impossible se recopie telle qu'écrite (« née en 1882 » pour une mère de 1886) et se signale dans `uncertain`. Elle sera expliquée au moment de relier les personnes, pas corrigée ici.
 - Un enregistrement par acte. Dans un recensement, un enregistrement par ménage : ne fusionnez jamais deux ménages.
 - Gardez l'orthographe du registre. Ne devinez pas : laissez vide ce qui manque, et mettez dans `uncertain` le nom des champs douteux.

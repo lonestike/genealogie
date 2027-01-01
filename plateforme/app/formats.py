@@ -55,6 +55,7 @@ class Enregistrement(Base):
     date: Date = Field("", description="AAAA-MM-JJ, AAAA-MM ou AAAA")
     place: Texte = ""
     margin_notes: Long = ""
+    uncertain: list[Texte] = Field(default_factory=list, max_length=12, description="Champs douteux de l'acte ou du ménage, ex. « house »")
     continues_next_view: bool = False
     starts_previous_view: bool = False
     persons: list[Personne] = Field(default_factory=list, max_length=400)
