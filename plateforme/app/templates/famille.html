@@ -10,15 +10,21 @@
 {% if x.naissance %}<p>Naissance {{ x.naissance|jour }}</p>{% endif %}
 <p class="doux">Reconstitution à partir des documents ci-dessous. Les rapprochements peuvent être corrigés à mesure des vérifications.</p>
 {% include 'arbre.html' %}
-<h2>Documents</h2>
+<h2>{{ "Un document" if x.fiche.documents|length == 1 else x.fiche.documents|length ~ " documents" }}</h2>
 <ol class="documents">
-{% for d in x.fiche.documents %}<li><p>
-  <b>{{ d.type|capitalize }} {{ d.date|jour }},</b> {{ d.commune }}
-  <br>{{ d.nom }}{% if d.naissance %}&nbsp;· naissance {{ d.naissance|jour }}{% endif %}{% if d.lieu_naissance %} à {{ d.lieu_naissance }}{% endif %}{% if d.metier %}&nbsp;· {{ d.metier }}{% endif %}
-  <br><a href="{{ d.lien }}" rel="noopener noreferrer" target="_blank">{{ d.repere }}</a>
+{% for d in x.fiche.documents %}<li><details {% if x.fiche.documents|length == 1 %}open{% endif %}>
+  <summary><b>{{ d.type|capitalize }}{% if d.type == "recensement" %} de{% endif %} {{ d.date|jour }}, {{ d.commune }}</b> : {{ d.nom }}{% if d.place %}, {{ d.place }}{% endif %}</summary>
+  <div class="table-defile"><table>
+    <thead><tr><th>Nom lu</th><th>Place</th><th>Naissance</th><th>Lieu</th><th>Métier</th></tr></thead>
+    <tbody>{% for p in d.personnes|default([d]) %}<tr>
+      <td>{% if p.id and not p.courant %}<a href="/famille/{{ p.id }}">{{ p.nom }}</a>{% else %}<strong>{{ p.nom }}</strong>{% endif %}{% if p.incertain %} ?{% endif %}</td>
+      <td>{{ p.place }}</td><td>{{ p.naissance|jour }}</td><td>{{ p.lieu_naissance }}</td><td>{{ p.metier }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <p><a href="{{ d.lien }}" rel="noopener noreferrer" target="_blank">Voir la page du registre</a> : {{ d.repere }}.
   <span class="doux">Archives du Calvados (AD14), ARK {{ d.cote }}</span>
   {% if not d.controle %}<br><span class="doux">Lecture du pilote à contrôler.</span>{% endif %}
   {% if d.incertain %}<br><span class="doux">Lecture incertaine signalée.</span>{% endif %}
-</p></li>{% endfor %}
+</p></details></li>{% endfor %}
 </ol>
 {% endblock %}

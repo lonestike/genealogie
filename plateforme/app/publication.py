@@ -8,7 +8,7 @@ from . import comparaison, demelage, regles
 COMMUNES = {"14428": "Mestry", "14142": "Castilly", "14481": "Les Oubeaux"}
 ANNEE_MAX = 1906
 LIMITE_RECHERCHE = 100
-REPERES = ("side", "page", "number", "house", "household")
+REPERES = ("side", "page", "number", "house", "household", "street")
 
 
 def archiver(c):
@@ -39,12 +39,13 @@ def mentions_publiables(c, communes, inclure_imports):
 def document(r):
     p = r["transcription"]
     repere = {k: r["acte"].get(k, "") for k in REPERES}
-    repere["type"], repere["street"] = r["type"], ""
+    repere["type"] = r["type"]
     return dict(nom=comparaison.nom(p), naissance=p["birth_date"] or (
         f"vers {r['birth_year']}" if r["birth_year"] else ""), annee=r["birth_year"],
         lieu_naissance=p["birth_place"], metier=p["occupation"], incertain=bool(p["uncertain"] or r["acte"].get("uncertain")),
         date=r["date"], type="recensement" if r["type"] == "household" else comparaison.TYPES[r["type"]],
         commune=r["commune_nom"], lien=r["page_url"], cote=r["registre"].split("/ark:/", 1)[1],
+        place=p.get("mention") or p.get("role", ""),
         repere=comparaison.repere(repere, r["view"], p["line"]), controle=bool(r["controle"]))
 
 
@@ -69,8 +70,10 @@ def publier(c, communes, *, inclure_imports=False):
           regles.ecart_naissance(lignes[r["a"]]["birth_year"], lignes[r["b"]]["birth_year"])) for r in liens],
     )
     rassemblees = defaultdict(list)
+    par_acte = defaultdict(list)
     for i, groupe in groupes.items():
         rassemblees[groupe].append(lignes[i])
+        par_acte[lignes[i]["record_id"]].append(i)
 
     c.execute("""INSERT INTO publication_identifiants (mention) SELECT unnest(%s::bigint[])
                  ON CONFLICT (mention) DO NOTHING""", (list(lignes),))
@@ -78,7 +81,14 @@ def publier(c, communes, *, inclure_imports=False):
         "SELECT mention, id FROM publication_identifiants WHERE mention = ANY(%s)", (list(rassemblees),))}
     fiches = []
     for groupe, sources in rassemblees.items():
-        documents = [document(r) for r in sources]
+        documents = []
+        for r in sources:
+            d = document(r)
+            d["personnes"] = [
+                {**document(lignes[i]), "courant": groupes[i] == groupe, "id": str(uuids[groupes[i]])}
+                for i in par_acte[r["record_id"]]
+            ]
+            documents.append(d)
         nom = Counter(d["nom"] for d in documents).most_common(1)[0][0]
         naissance, annee = demelage.annee_retenue(documents)
         fiches.append((uuids[groupe], nom, naissance, annee, " ".join(sorted({r["search"] for r in sources})),
