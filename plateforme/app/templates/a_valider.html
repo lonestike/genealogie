@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titre %}À valider{% endblock %}
+{% block contenu %}
+<h1>À valider</h1>
+{% for etape, titre in (("arbitration", "Litiges à trancher"), ("second_reading", "Lectures à contrôler")) %}
+<h2>{{ titre }}</h2>
+<ul class="liste">{% for l in lots if l.stage == etape %}<li><a href="/lot/{{ l.id }}"><b>{{ l.name }}</b> {% if l.title %}{{ l.title }}, vues {{ l.view_from }} à {{ l.view_to }}{% else %}Inventaire des registres{% endif %}{% if l.n %} <span class="doux">{{ l.n }} désaccords</span>{% endif %}</a></li>{% else %}<li class="vide">Aucun pour l'instant.</li>{% endfor %}</ul>
+{% endfor %}
+{% endblock %}
