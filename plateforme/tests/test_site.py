@@ -164,12 +164,12 @@ def test_lecture_cachee_avant_contre_lecture(gens, site):
     u = f"/lot/{l['lot']}"
     assert "exemple0" in client(site, gens["Anne"]).get(u).text
     assert "exemple0" not in client(site, gens["Bruno"]).get(u).text
-    assert "exemple0" in client(site, gens["Louis"]).get(u).text
+    assert "exemple0" in client(site, gens["Admin"]).get(u).text
     assert client(site).get(u).status_code == 303
 
 
 def test_toutes_les_pages_s_affichent(gens, site):
-    k = client(site, gens["Louis"])
+    k = client(site, gens["Admin"])
     for u in ("/", "/commune/14428", "/a-valider", "/agent", "/equipe", "/connexion", "/procedure", "/api/etats", "/api/contours", "/static/carte.js"):
         assert k.get(u).status_code == 200, u
     assert k.get("/commune/99999").status_code == 404

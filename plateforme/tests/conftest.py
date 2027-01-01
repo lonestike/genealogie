@@ -35,7 +35,7 @@ def propre(base):
 @pytest.fixture
 def gens(propre):
     out = {}
-    for nom, role in (("Louis", "admin"), ("Anne", "contributor"), ("Bruno", "contributor"), ("Chloé", "contributor")):
+    for nom, role in (("Admin", "admin"), ("Anne", "contributor"), ("Bruno", "contributor"), ("Chloé", "contributor")):
         jeton = comptes.creer_compte(comptes.inviter(role), nom, "mot de passe long")
         out[nom] = comptes.session(jeton)
     return out

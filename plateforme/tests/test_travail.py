@@ -88,9 +88,9 @@ def test_un_humain_valide_ou_renvoie(gens):
     faire(gens["Anne"], l, lecture(1, 4))
     with pytest.raises(travail.Refus):
         travail.valider_a_la_main(gens["Bruno"], l["lot"])
-    travail.valider_a_la_main(gens["Louis"], l["lot"])
+    travail.valider_a_la_main(gens["Admin"], l["lot"])
     assert etat("14763")["status"] == "complete"
-    travail.renvoyer(gens["Louis"], l["lot"], "page mal lue")
+    travail.renvoyer(gens["Admin"], l["lot"], "page mal lue")
     assert etat("14763")["status"] == "en_cours"
     l = travail.prendre(gens["Anne"]["id"], ["Vouilly"], False)          # sa lecture écartée ne la bloque plus
     assert l["etape"] == "à lire"
@@ -152,7 +152,7 @@ def test_nouvel_inventaire_retire_un_registre_errone(gens):
     ouvrir(gens, vues=(4, 4))
     with db.tx() as c:
         i = c.execute("SELECT id FROM lots WHERE commune = '14763' AND register_id IS NULL").fetchone()["id"]
-    travail.renvoyer(gens["Louis"], i, "registre d'une autre commune")
+    travail.renvoyer(gens["Admin"], i, "registre d'une autre commune")
     ouvrir(gens, vues=(4,))
     assert (etat("14763")["registers"], etat("14763")["lots"]) == (1, 1)
 
