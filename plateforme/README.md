@@ -31,7 +31,7 @@ Il faut Docker, les ports 80 et 443 ouverts, et un nom de domaine qui pointe ver
 
     ./installer.sh mon-domaine.fr
 
-Le script affiche le lien du premier compte administrateur. Les autres comptes se créent sur invitation, dans « Équipe ».
+Le script affiche le lien du premier compte administrateur. « Créer un compte » permet de s’inscrire directement comme contributeur. Dans « Équipe », un administrateur peut gérer les comptes et envoyer des invitations avec le rôle choisi.
 Pour mettre à jour : `git pull && ./installer.sh`. La base est gardée.
 
 ### Sur son ordinateur

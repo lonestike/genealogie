@@ -13,8 +13,8 @@
 <h2>Documents</h2>
 <ol class="documents">
 {% for d in x.fiche.documents %}<li><p>
-  <b>{{ d.type|capitalize }} {{ d.date|jour }}</b>, {{ d.commune }}
-  <br>{{ d.nom }}{% if d.naissance %} · naissance {{ d.naissance|jour }}{% endif %}{% if d.lieu_naissance %} à {{ d.lieu_naissance }}{% endif %}{% if d.metier %} · {{ d.metier }}{% endif %}
+  <b>{{ d.type|capitalize }} {{ d.date|jour }},</b> {{ d.commune }}
+  <br>{{ d.nom }}{% if d.naissance %}&nbsp;· naissance {{ d.naissance|jour }}{% endif %}{% if d.lieu_naissance %} à {{ d.lieu_naissance }}{% endif %}{% if d.metier %}&nbsp;· {{ d.metier }}{% endif %}
   <br><a href="{{ d.lien }}" rel="noopener noreferrer" target="_blank">{{ d.repere }}</a>
   <span class="doux">Archives du Calvados (AD14), ARK {{ d.cote }}</span>
   {% if not d.controle %}<br><span class="doux">Lecture du pilote à contrôler.</span>{% endif %}

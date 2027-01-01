@@ -401,6 +401,28 @@ def connexion_envoi(req):
         return page(req, "connexion.html", 400, suite=suite, erreur=str(e), nom_saisi=f.get("nom", ""))
 
 
+@route("/inscription")
+def inscription(req):
+    suite = sur_place(req.query_params.get("suite", "/agent"))
+    if req.state.moi:
+        return RedirectResponse(suite, 303)
+    return page(req, "inscription.html", suite=suite)
+
+
+@route("/inscription", post=True)
+def inscription_envoi(req):
+    f = req.state.form
+    suite = sur_place(f.get("suite", "/agent"))
+    if req.state.moi:
+        return RedirectResponse(suite, 303)
+    nom = f.get("nom", "")
+    try:
+        jeton = comptes.inscrire(nom, f.get("mdp", ""), req.client.host if req.client else "inconnue")
+        return avec_session(jeton, suite)
+    except Refus as e:
+        return page(req, "inscription.html", 400, suite=suite, erreur=str(e), nom_saisi=nom[:60])
+
+
 @route("/deconnexion", post=True)
 def deconnexion(req):
     comptes.fermer_session(req.cookies.get(COOKIE, ""))
@@ -469,7 +491,7 @@ def creer_app():
         await run_in_threadpool(db.ouvrir)
         lien = await run_in_threadpool(comptes.premiere_invitation)
         if lien:
-            journal.info("Premier compte administrateur : %s/invitation/%s", URL, lien)
+            journal.info("Ouvrir un compte administrateur : %s/invitation/%s", URL, lien)
         arret = threading.Event()
         fond = threading.Thread(target=demelage.en_fond, args=(arret,), daemon=True)
         fond.start()

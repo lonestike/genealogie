@@ -15,8 +15,8 @@
 <p>Choisissez une commune pour explorer les familles reconstituées à partir des recensements et des actes.</p>
 <ul class="puces">{% for code, nom in communes.items() %}<li><a href="/familles?commune={{ code }}">{{ nom }}</a></li>{% endfor %}</ul>
 {% else %}
-<ul class="liste">{% for g in gens %}<li><a href="/famille/{{ g.id }}"><b>{{ g.nom }}</b></a>{% if g.naissance %}, {{ g.naissance|jour }}{% endif %}
-<span class="doux">{{ g.documents }} document{{ "s" if g.documents > 1 }} · {% for code in g.communes %}{{ communes[code] }}{{ ", " if not loop.last }}{% endfor %}</span></li>
+<ul class="liste">{% for g in gens %}<li><a href="/famille/{{ g.id }}"><b>{{ g.nom }}{% if g.naissance %},{% endif %}</b>{% if g.naissance %} {{ g.naissance|jour }}{% endif %}</a>
+<span class="doux">{{ g.documents }} document{{ "s" if g.documents > 1 }}&nbsp;· {% for code in g.communes %}{{ communes[code] }}{{ ", " if not loop.last }}{% endfor %}</span></li>
 {% else %}<li class="vide">Aucun résultat dans l’édition publique.</li>{% endfor %}</ul>
 {% if gens|length == limite %}<p class="doux">Affichage limité aux {{ limite }} premiers résultats. Précisez le nom ou le prénom pour affiner la recherche.</p>{% endif %}
 {% endif %}

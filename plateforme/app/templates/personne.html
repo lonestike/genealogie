@@ -8,13 +8,13 @@
 {% macro proche(g) %}<a href="/personne/{{ g.personne }}">{{ g.nom }}</a>{% if g.naissance %} <span class="doux">{{ g.naissance|jour }}</span>{% endif %}{% endmacro %}
 {% block contenu %}
 <h1>{{ x.nom }}</h1>
-{% if x.naissance %}<p>Naissance : {{ x.naissance|jour }}</p>{% endif %}
+{% if x.naissance %}<p>Naissance&nbsp;: {{ x.naissance|jour }}</p>{% endif %}
 {% include 'arbre.html' %}
 <h2>{{ x.documents|length }} document{{ "s" if x.documents|length > 1 }}</h2>
-<ol class="documents">{% for d in x.documents %}<li id="document-{{ d.n }}"><p><b>{{ d.source.document|capitalize }} {{ d.source.date|jour }}</b>, {{ d.source.commune }} : {{ d.nom }}{% if d.dans_l_acte %}, {{ d.dans_l_acte }}{% endif %}{% if d.age %}, {{ d.age }}{{ " ans" if d.age.isdecimal() }}{% endif %}{% if d.metier %}, {{ d.metier }}{% endif %}<br>
+<ol class="documents">{% for d in x.documents %}<li id="document-{{ d.n }}"><p><b>{{ d.source.document|capitalize }} {{ d.source.date|jour }},</b> {{ d.source.commune }}&nbsp;: {{ d.nom }}{% if d.dans_l_acte %}, {{ d.dans_l_acte }}{% endif %}{% if d.age %}, {{ d.age }}{{ " ans" if d.age.isdecimal() }}{% endif %}{% if d.metier %}, {{ d.metier }}{% endif %}<br>
 <a href="{{ d.source.lien }}" rel="noopener noreferrer" target="_blank">{{ d.source.repere }}</a> <span class="doux">{{ d.source.registre }}{% if d.source.credit %}. {{ d.source.credit }}{% endif %}</span>
 {% if not d.source.lot %}<br><span class="doux">Lecture faite une seule fois, pas encore contrôlée.</span>{% endif %}
-{% if d.douteux %}<br><span class="erreur">Lecture douteuse : {% for c in d.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}</p></li>{% endfor %}</ol>
+{% if d.douteux %}<br><span class="erreur">Lecture douteuse&nbsp;: {% for c in d.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}</p></li>{% endfor %}</ol>
 <h2>Faits</h2>
 <dl class="faits">{% for t, vs in x.faits.items() %}<div><dt>{{ t }}</dt><dd>{% for v in vs %}<span>{{ v.valeur|jour }}{% if v.desaccord %} <b class="erreur">en désaccord</b>{% endif %}{{ notes(v.sources) }}</span>{% endfor %}</dd></div>{% endfor %}</dl>
 {% if x.famille %}<h2>Famille</h2>
@@ -22,12 +22,14 @@
 {% if tables %}<h2>Tables décennales</h2>
 <p class="doux">Indications du pilote à contrôler sur la table d’origine.</p>
 <ul class="liste">{% for t in tables %}<li>
-<b>{{ "Décès" if t.notice_type == "death" else "Mariage" }}</b>
-{% if t.notice_date %} {{ t.notice_date|jour }}{% elif t.period_from and t.period_to %}, date à vérifier (entre {{ t.period_from }} et {{ t.period_to }} selon le pilote){% endif %}
-{% if t.place %}, {{ t.place }}{% endif %}{% if t.wording %} « {{ t.wording }} »{% endif %}
+{% set periode = not t.notice_date and t.period_from and t.period_to %}
+<b>{{ "Décès" if t.notice_type == "death" else "Mariage" }}{% if not t.notice_date and (periode or t.place) %},{% endif %}</b>
+{%- if t.notice_date %} {{ t.notice_date|jour }}{% elif periode %} date à vérifier (entre {{ t.period_from }} et {{ t.period_to }} selon le pilote){% endif %}
+{%- if t.place %}{% if t.notice_date or periode %},{% endif %} {{ t.place }}{% endif %}
+{%- if t.wording %} «&nbsp;{{ t.wording }}&nbsp;»{% endif %}
 </li>{% endfor %}</ul>{% endif %}
 {% if x.doutes %}<h2>À vérifier</h2>
-<ul class="liste">{% for d in x.doutes %}<li><a href="/lien/{{ d.lien }}">Peut-être aussi <b>{{ d.autre.nom }}</b>{% if d.autre.naissance %}, {{ d.autre.naissance|jour }}{% endif %}, {{ d.autre.source.document }} {{ d.autre.source.date|jour }}, {{ d.autre.source.commune }} <span class="doux">{{ d.etat }}</span></a></li>{% endfor %}</ul>{% endif %}
+<ul class="liste">{% for d in x.doutes %}<li><a href="/lien/{{ d.lien }}">Peut-être aussi <b>{{ d.autre.nom }},</b>{% if d.autre.naissance %} {{ d.autre.naissance|jour }},{% endif %} {{ d.autre.source.document }} {{ d.autre.source.date|jour }}, {{ d.autre.source.commune }} <span class="doux">{{ d.etat }}</span></a></li>{% endfor %}</ul>{% endif %}
 {% if x.liens %}<details><summary>Pourquoi ces documents sont réunis</summary>
 <ul class="liste">{% for l in x.liens %}<li><a href="/lien/{{ l.lien }}">Documents {{ l.a }} et {{ l.b }}</a> <span class="doux">{{ {"rules": "règles automatiques", "agents": "avis de deux agents", "human": "un validateur"}[l.par] }} : {{ l.preuves|join(", ") }}</span></li>{% endfor %}</ul></details>{% endif %}
 {% endblock %}
