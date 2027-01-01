@@ -48,12 +48,17 @@ def sim_personne(a, b):
     return s + 0.15 * (norme(a["age"]) == norme(b["age"]) and norme(a["birth_date"]) == norme(b["birth_date"]))
 
 
+def memes_maison(a, b):
+    """Maisons vides : sans habitant, seuls le numéro et le hameau les distinguent. Un numéro n'a de sens qu'avec son hameau."""
+    return all(norme(a.get(k, "")) == norme(b.get(k, "")) for k in ("house", "street"))
+
+
 def sim_fiche(a, b):
     if a["type"] != b["type"]:
         return 0.0
     pa, pb = a["persons"], b["persons"]
     total = max(len(pa), len(pb))
-    noms = sum(max((sim_personne(p, q) for q in pb), default=0) for p in pa) / total if total else 1.0
+    noms = sum(max((sim_personne(p, q) for q in pb), default=0) for p in pa) / total if total else (1.0 if memes_maison(a, b) else 0.3)
     memes = (norme(a["number"]) == norme(b["number"])) + (a["date"] == b["date"])
     return 0.8 * noms + 0.1 * memes
 

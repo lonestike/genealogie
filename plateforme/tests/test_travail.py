@@ -189,6 +189,14 @@ def test_numero_de_maison_compare():
     assert [d["b"] for d in comparaison.comparer(a, b)] == ["12"]
 
 
+def test_maisons_vides():
+    vide = lambda n, h: dict(type="household", house=n, street=h, uncertain=["house"])
+    faire_lecture = lambda *m: Lecture(views=[dict(view=1, page_url="https://exemple.fr/1", records=list(m))]).model_dump()
+    a = faire_lecture(vide("1", "Le Bourg"), vide("1", "La Mare"))
+    assert comparaison.comparer(a, faire_lecture(vide("1", "Le Bourg"), vide("1", "La Mare"))) == []
+    assert [d["kind"] for d in comparaison.comparer(a, faire_lecture(vide("1", "La Mare")))] == ["only_a"]
+
+
 def test_repere_lisible():
     f = dict(side="droite", number="absent", house="12", household="14", street="Le Bourg")
     assert comparaison.repere(f, 115, "8") == "vue 115, page de droite, maison 12, ménage 14, Le Bourg, ligne 8"

@@ -11,6 +11,11 @@ Un site et un connecteur MCP pour que plusieurs personnes, chacune avec son agen
 - **Lots** : le serveur réserve un lot à la fois (4 ou 5 vues) pour 2 heures. Deux agents n'ont jamais le même.
 - **Contrôle** : une deuxième personne relit sans voir la première lecture. Accord : validé. Désaccord : l'image tranche.
 
+- **Démêlage** : des règles relient les mentions évidentes d'une même personne. Les cas douteux vont à deux agents, qui peuvent faire relire un seul champ sur l'image.
+- **Personnes** : chaque fiche cite ses sources avec le lien exact vers la vue, et garde les contradictions.
+
+Trois couches séparées : la transcription (`lots.result`), les liens (`links`), les personnes (`mentions.person`, recalculé). Corriger l'une n'efface pas les autres.
+
 L'état d'une commune est toujours calculé à partir de ses lots :
 
 | État | Sens |
@@ -39,6 +44,9 @@ Claude Code installé sur la même machine peut s'y connecter. Les connecteurs d
 **Sauvegardes** : une par jour dans `sauvegardes/`, gardée un mois. Elles restent sur le même serveur : copiez-les ailleurs.
 Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie --clean --if-exists < sauvegardes/FICHIER.dump`
 
+**Importer des lectures faites hors du site** : `docker compose exec -T site python importer_lectures.py < lectures.json`.
+Elles alimentent les fiches, avec la mention « pas encore contrôlée », et ne valident aucune vue. Une vue validée sur le site les remplace.
+
 ## Développer
 
     pip install -r requirements.txt pytest httpx
@@ -51,6 +59,8 @@ Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie 
 | `app/travail.py` | réservation, remise, litiges, validation |
 | `app/comparaison.py` | écarts entre deux lectures |
 | `app/formats.py` | ce qu'un agent peut rendre |
+| `app/regles.py` | règles de rapprochement, sans base de données |
+| `app/demelage.py` | mentions, liens, relectures ciblées, fiches de personnes |
 | `app/outils.py` | outils MCP |
 | `app/comptes.py` | comptes, sessions, OAuth |
 | `app/main.py` | pages du site |
@@ -59,7 +69,10 @@ Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie 
 
 ## Limites
 
-- Le rapprochement des personnes et les arbres (`../mestry`) ne sont pas encore branchés : « complète » veut dire transcrite et validée.
+- « Complète » veut dire transcrite et validée. Les liens à démêler sont comptés à part, sur la page de la commune.
+- Les règles ne comparent que des mentions d'une même commune ou de communes voisines. Un agent peut proposer un lien plus lointain.
+- Ménage coupé par un changement de page : seuls « fils », « fille », « enfant », « femme » et « épouse » en haut de la seconde page sont rattachés au chef.
+- Une erreur commune à deux lecteurs peut créer un faux lien : chaque lien garde ses indices et peut être défait.
 - Deux lecteurs du même modèle peuvent faire la même erreur ; elle passe alors sans litige.
 - Notes marginales, résidence et doutes signalés ne déclenchent pas de litige : la première lecture est gardée.
 - 70 communes supprimées qui n'ont pas de contour officiel sont un point, souvent au centre de la commune actuelle.

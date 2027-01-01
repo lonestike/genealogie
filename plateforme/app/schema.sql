@@ -77,7 +77,69 @@ CREATE TABLE IF NOT EXISTS events (
   user_id bigint REFERENCES users, lot_id bigint REFERENCES lots, action text NOT NULL, detail text NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS events_lot ON events (lot_id);
 
--- 4. ÉTAT D'UNE COMMUNE, toujours déduit des lots : personne ne le saisit.
+-- 4. DÉMÊLAGE. Trois couches séparées : ce que dit la page, qui est qui, et les personnes qui en découlent.
+-- Les mentions sont une copie, rangée par ligne, des lots validés. Elles gardent leur numéro quand un lot est corrigé ou relu.
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS relink boolean NOT NULL DEFAULT true;   -- des liens sont à recalculer
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS indexed boolean NOT NULL DEFAULT false;     -- mentions à jour pour ce lot
+-- Lectures venues d'ailleurs, souvent partielles et lues une seule fois. Elles alimentent les fiches, marquées « pas encore contrôlées »,
+-- mais ne valident aucune vue : la transcription validée d'un lot les remplace.
+CREATE TABLE IF NOT EXISTS extracts (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, register_id bigint NOT NULL UNIQUE REFERENCES registers ON DELETE CASCADE,
+  payload jsonb NOT NULL, reader text NOT NULL, note text NOT NULL DEFAULT '', indexed boolean NOT NULL DEFAULT false,
+  imported_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS records (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, register_id bigint NOT NULL REFERENCES registers ON DELETE CASCADE,
+  lot_id bigint REFERENCES lots ON DELETE CASCADE,    -- vide : vient d'une lecture importée
+  commune text NOT NULL REFERENCES communes, view int NOT NULL, position int NOT NULL,
+  page_url text NOT NULL, type text NOT NULL, date text NOT NULL, data jsonb NOT NULL,
+  active boolean NOT NULL DEFAULT true);              -- faux quand son lot a été renvoyé à lire
+CREATE INDEX IF NOT EXISTS records_register ON records (register_id, view);
+CREATE TABLE IF NOT EXISTS mentions (                 -- un nom sur une page, pas encore une personne
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, record_id bigint NOT NULL REFERENCES records ON DELETE CASCADE,
+  position int NOT NULL, data jsonb NOT NULL, birth_year int, search text NOT NULL,
+  person bigint);                                     -- calculé : la plus petite mention de la même personne
+CREATE INDEX IF NOT EXISTS mentions_record ON mentions (record_id);
+CREATE INDEX IF NOT EXISTS mentions_person ON mentions (person);
+CREATE TABLE IF NOT EXISTS relations (                -- a est « type » de b, écrit dans le registre
+  a bigint NOT NULL REFERENCES mentions ON DELETE CASCADE, b bigint NOT NULL REFERENCES mentions ON DELETE CASCADE,
+  type text NOT NULL, wording text NOT NULL DEFAULT '',
+  derived boolean NOT NULL DEFAULT false,             -- vrai pour un ménage coupé par un changement de page
+  aside text NOT NULL DEFAULT '',                     -- calculé : un « enfant » de recensement que les actes contredisent
+  PRIMARY KEY (a, b, type));
+CREATE INDEX IF NOT EXISTS relations_b ON relations (b);
+CREATE TABLE IF NOT EXISTS links (                    -- « a et b sont la même personne »
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  a bigint NOT NULL REFERENCES mentions ON DELETE CASCADE, b bigint NOT NULL REFERENCES mentions ON DELETE CASCADE,
+  score int NOT NULL DEFAULT 0, evidence jsonb NOT NULL DEFAULT '[]',
+  status text NOT NULL CHECK (status IN ('open', 'waiting', 'accepted', 'rejected', 'undecided')),
+  auto boolean NOT NULL DEFAULT true,                 -- faux dès qu'un agent ou un validateur s'en mêle : les règles n'y touchent plus
+  decided_by text NOT NULL DEFAULT 'rules' CHECK (decided_by IN ('rules', 'agents', 'human')), user_id bigint REFERENCES users,
+  conflict boolean NOT NULL DEFAULT false,            -- accepté, mais incompatible avec d'autres liens
+  lease_id uuid, leased_by bigint REFERENCES users, leased_until timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (a, b), CHECK (a < b));
+CREATE INDEX IF NOT EXISTS links_b ON links (b);
+CREATE INDEX IF NOT EXISTS links_status ON links (status);
+CREATE INDEX IF NOT EXISTS links_lease ON links (lease_id);
+CREATE TABLE IF NOT EXISTS judgements (               -- l'avis d'un agent sur un lien, gardé même quand il ne compte plus
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, link_id bigint NOT NULL REFERENCES links ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users, agent text NOT NULL, model text NOT NULL, lease_id uuid,
+  verdict text NOT NULL CHECK (verdict IN ('meme', 'different', 'indecidable')), reason text NOT NULL,
+  discarded boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS judgements_link ON judgements (link_id);
+CREATE TABLE IF NOT EXISTS rereads (                  -- relire un seul champ d'une seule page, pour lever un doute
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, mention_id bigint NOT NULL REFERENCES mentions ON DELETE CASCADE,
+  field text NOT NULL, question text NOT NULL, links bigint[] NOT NULL, asked_by bigint NOT NULL REFERENCES users, asked_lease uuid,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'disputed', 'confirmed', 'corrected', 'unreadable')),
+  before text NOT NULL, after text,
+  lease_id uuid, leased_by bigint REFERENCES users, leased_until timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS rereads_mention ON rereads (mention_id, field);
+CREATE TABLE IF NOT EXISTS reread_answers (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, reread_id bigint NOT NULL REFERENCES rereads ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users, agent text NOT NULL, model text NOT NULL, lease_id uuid,
+  value text, note text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());   -- value NULL = illisible
+CREATE INDEX IF NOT EXISTS reread_answers_reread ON reread_answers (reread_id);
+
+-- 5. ÉTAT D'UNE COMMUNE, toujours déduit des lots : personne ne le saisit.
 DROP VIEW IF EXISTS commune_status;
 CREATE VIEW commune_status AS
 WITH n AS (

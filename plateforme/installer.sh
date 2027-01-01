@@ -9,7 +9,8 @@ if [ $# -eq 1 ]; then
   secret=$(sed -n 's/^MOT_DE_PASSE_BASE=//p' .env 2>/dev/null || true)
   [ -n "$secret" ] || secret=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
   if [ "$1" = --local ]; then
-    printf 'DOMAINE=localhost\nCOMPOSE_FILE=compose.yaml:compose.local.yaml\nPORT_LOCAL=%s\n' "${PORT_LOCAL:-8000}" > .env
+    port=${PORT_LOCAL:-$(sed -n 's/^PORT_LOCAL=//p' .env 2>/dev/null || true)}   # garde le port déjà choisi
+    printf 'DOMAINE=localhost\nCOMPOSE_FILE=compose.yaml:compose.local.yaml\nPORT_LOCAL=%s\n' "${port:-8000}" > .env
   else
     printf 'DOMAINE=%s\n' "$1" > .env
   fi

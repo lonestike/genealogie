@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titre %}Lien entre {{ cotes[0].nom }} et {{ cotes[1].nom }}{% endblock %}
+{% block contenu %}
+<h1>Est-ce la même personne ? <span class="etape">{{ ETATS[l.status] }}</span></h1>
+{% if l.conflict %}<p class="erreur">Ce lien est accepté, mais un autre lien le contredit : les deux personnes restent séparées.</p>{% endif %}
+<div class="cotes">{% for m in cotes %}<section class="fiche">
+<h2>{% if m.personne %}<a href="/personne/{{ m.mention }}">{{ m.nom }}</a>{% else %}{{ m.nom }}{% endif %}</h2>
+<p>{{ m.source.document|capitalize }} {{ m.source.date|jour }}, {{ m.source.commune }}<br><a href="{{ m.source.lien }}" rel="noopener noreferrer" target="_blank">{{ m.source.repere }}</a>{% if not m.source.lot %}<br><span class="doux">Lecture faite une seule fois, pas encore contrôlée.</span>{% endif %}</p>
+<dl class="faits">{% for t, v in (("Dans l'acte", m.dans_l_acte), ("Âge", m.age), ("Naissance", m.naissance|jour), ("Lieu de naissance", m.lieu_naissance), ("Métier", m.metier), ("Domicile", m.domicile)) if v %}<div><dt>{{ t }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+{% if m.famille %}<ul class="puces">{% for f in m.famille %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+{% if m.douteux %}<p class="erreur">Lecture douteuse : {% for c in m.douteux %}{{ CHAMPS[c] or c }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+</section>{% endfor %}</div>
+<h2>Indices</h2><p>{{ l.evidence|join(", ") or "Aucun." }}</p>
+{% if relectures %}<h2>Relectures</h2><ul>{% for r in relectures %}<li>{{ (CHAMPS[r.field] or r.field)|capitalize }} : {{ r.question }} <b>{{ {"open": "en attente", "disputed": "les relectures ne concordent pas", "confirmed": "transcription exacte", "corrected": "transcription corrigée", "unreadable": "illisible"}[r.status] }}</b></li>{% endfor %}</ul>{% endif %}
+<h2>Avis</h2>
+<ul>{% for a in avis %}<li><b>{{ VERDICTS[a.verdict] }}</b> : {{ a.reason }} <span class="doux">{{ a.name }}, {{ a.model }}{{ ", écarté depuis" if a.discarded }}</span></li>{% else %}<li>{% if n_avis %}{{ n_avis }} avis déjà donné{{ "s" if n_avis > 1 }}, caché{{ "s" if n_avis > 1 }} jusqu'à la décision.{% else %}Aucun avis d'agent.{% endif %}</li>{% endfor %}</ul>
+{% if l.decided_by == "human" %}<p>Tranché par {{ l.par }}.</p>{% endif %}
+{% if juge %}<form class="rang" method="post" action="/lien/{{ l.id }}">{% for v, t in VERDICTS.items() %}<button{% if v == "meme" %} class="fort"{% endif %} name="verdict" value="{{ v }}">{{ t|capitalize }}</button>{% endfor %}</form>{% endif %}
+{% endblock %}

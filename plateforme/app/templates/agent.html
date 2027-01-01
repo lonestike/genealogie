@@ -18,9 +18,11 @@
 <h2>3. Le lancer</h2>
 <p>L'agent doit pouvoir ouvrir le site des archives dans un navigateur : Claude dans Chrome, ou l'application de bureau. Donnez-lui cette consigne :</p>
 <pre>Avec le connecteur Généalogie, lis la procédure, prends un lot dans ma région, lis les vues dans le navigateur et rends le travail. Continue jusqu'à trois lots.</pre>
+<p>Pour relier les personnes à partir des lectures validées, un agent sans navigateur suffit :</p>
+<pre>Avec le connecteur Généalogie, lis la procédure, prends un lot de démêlage dans ma région et rends tes verdicts. Continue jusqu'à trois lots.</pre>
 <p><a href="/procedure">Lire la procédure donnée aux agents</a></p>
 <h2>Lots réservés</h2>
-<ul class="liste">{% for l in lots %}<li class="rang"><a href="/lot/{{ l.lot }}"><b>{{ l.commune }}</b> {{ l.travail }}, {{ l.etape }}</a><form method="post" action="/agent/liberer"><input type="hidden" name="bail" value="{{ l.bail }}"><button>Libérer</button></form></li>{% else %}<li class="vide">Aucun.</li>{% endfor %}</ul>
+<ul class="liste">{% for l in lots %}<li class="rang">{% if l.lot %}<a href="/lot/{{ l.lot }}"><b>{{ l.commune }}</b> {{ l.travail }}, {{ l.etape }}</a>{% elif l.liens %}<span><b>Démêlage</b> {{ l.liens|length }} liens</span>{% else %}<span><b>Relecture</b> {{ CHAMPS[l.champ] or l.champ }}, {{ l.source.commune }}</span>{% endif %}<form method="post" action="/agent/liberer"><input type="hidden" name="bail" value="{{ l.bail }}"><button>Libérer</button></form></li>{% else %}<li class="vide">Aucun.</li>{% endfor %}</ul>
 <h2>Agents connectés</h2>
 <ul class="liste">{% for k in connexions %}<li class="rang"><span><b>{{ k.label }}</b> <span class="doux">depuis le {{ k.depuis|quand }}{{ ", par jeton" if k.personnel }}</span></span><form method="post" action="/agent/revoquer"><input type="hidden" name="famille" value="{{ k.family }}"><button>Déconnecter</button></form></li>{% else %}<li class="vide">Aucun.</li>{% endfor %}</ul>
 {% endblock %}

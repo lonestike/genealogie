@@ -6,4 +6,12 @@
 <h2>{{ titre }}</h2>
 <ul class="liste">{% for l in lots if l.stage == etape %}<li><a href="/lot/{{ l.id }}"><b>{{ l.name }}</b> {% if l.title %}{{ l.title }}, vues {{ l.view_from }} à {{ l.view_to }}{% else %}Inventaire des registres{% endif %}{% if l.n %} <span class="doux">{{ l.n }} désaccords</span>{% endif %}</a></li>{% else %}<li class="vide">Aucun pour l'instant.</li>{% endfor %}</ul>
 {% endfor %}
+<h2>Relectures demandées</h2>
+<p class="doux">Un champ à vérifier sur l'image pour lever un doute entre deux personnes.</p>
+<ul class="liste">{% for r in relectures %}{% set m = cartes[r.mention_id] %}<li><p><b>{{ m.nom }}</b>, {{ m.source.document }} {{ m.source.date|jour }}, {{ m.source.commune }} : <a href="{{ m.source.lien }}" rel="noopener noreferrer" target="_blank">{{ m.source.repere }}</a><br>
+{{ (CHAMPS[r.field] or r.field)|capitalize }} : {{ r.question }}{% if r.status == "disputed" %} <b>Les relectures ne concordent pas.</b>{% endif %}</p>
+{% if moi.role in ("admin", "validator") %}<form class="rang" method="post" action="/relecture/{{ r.id }}"><label class="champ">Ce que montre l'image<input name="valeur" value="{{ r.before }}"></label><label class="case"><input type="checkbox" name="illisible" value="1"> Illisible</label><button>Enregistrer</button></form>{% endif %}</li>{% else %}<li class="vide">Aucune pour l'instant.</li>{% endfor %}</ul>
+<h2>Liens douteux entre personnes</h2>
+<ul class="liste">{% for l in liens %}{% set a, b = cartes[l.a], cartes[l.b] %}<li><a href="/lien/{{ l.id }}"><b>{{ a.nom }}</b> ({{ a.source.document }} {{ a.source.date|jour }}) et <b>{{ b.nom }}</b> ({{ b.source.document }} {{ b.source.date|jour }})
+<span class="doux">{% if l.conflict %}accepté, mais contredit par un autre lien{% else %}{{ ETATS[l.status] }}{% if l.avis %}, {{ l.avis }} avis{% endif %}{% endif %}</span></a></li>{% else %}<li class="vide">Aucun pour l'instant.</li>{% endfor %}</ul>
 {% endblock %}
