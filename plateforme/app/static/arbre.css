@@ -1,0 +1,25 @@
+.arbre-famille{margin:24px 0}
+.arbre-tete{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin-bottom:8px}
+.arbre-tete h2{margin:0}
+.arbre-commandes{display:flex;flex-wrap:wrap;gap:6px}
+.arbre-commandes button{min-height:36px;padding:4px 10px;font-size:16px}
+.arbre-defile{max-height:min(65vh,36rem);overflow:auto;border:1px solid var(--trait);background:var(--feuille)}
+.arbre-graphique{display:block;max-width:none}
+.arbre-generation{fill:var(--doux);font-size:16px;font-weight:700}
+.arbre-trait{fill:none;stroke:var(--lien);stroke-width:1.75}
+.arbre-trait-recensement{stroke:var(--doux);stroke-dasharray:6 4}
+.arbre-conteneur{height:100%;padding:4px}
+.arbre-carte{
+  display:flex;flex-direction:column;justify-content:center;height:100%;min-width:0;
+  padding:4px 9px;border:1px solid var(--trait);border-radius:4px;
+  background:var(--papier);color:var(--encre);line-height:1.05;text-decoration:none;
+}
+.arbre-carte strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px}
+.arbre-carte small{margin-top:3px;color:var(--doux);font-size:14px}
+a.arbre-carte:hover,a.arbre-carte:focus-visible{border-color:var(--lien);text-decoration:underline}
+.arbre-carte-centre{background:var(--encre);color:var(--feuille);border-color:var(--encre)}
+.arbre-carte-centre small{color:inherit}
+.arbre-legende{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;padding:0;margin:6px 0;color:var(--doux);font-size:16px}
+.arbre-legende li{display:flex;align-items:center;gap:7px}
+.arbre-cle{width:24px;border-top:2px solid var(--lien)}
+.arbre-cle-recensement{border-top-style:dashed;border-color:var(--doux)}

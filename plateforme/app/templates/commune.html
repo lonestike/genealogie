@@ -11,6 +11,7 @@
 <div><dt>En litige</dt><dd>{{ x.disputed }}</dd></div><div><dt>Validés</dt><dd>{{ x.validated }}</dd></div><div><dt>Réservés</dt><dd>{{ x.leased }}</dd></div>
 </dl>
 {% endif %}
+{% if familles_publiees %}<p><a href="/familles?commune={{ x.code }}">Explorer les familles de {{ x.name }}</a></p>{% endif %}
 {% if bilan.mentions %}<h2>Personnes</h2>
 <p>{{ bilan.personnes }} personnes reconstituées à partir de {{ bilan.mentions }} mentions. {{ bilan.liens }} lien{{ "s" if bilan.liens > 1 }} à démêler.{% if moi %} <a href="/personnes?commune={{ x.code }}">Voir les personnes</a>{% endif %}</p>{% endif %}
 <h2>Inventaire des registres</h2>

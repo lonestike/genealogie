@@ -1,4 +1,4 @@
-"""Comptes sur invitation, sessions du site, et connexion des agents (OAuth 2.1 ou jeton personnel)."""
+"""Comptes, sessions du site et connexion des agents (OAuth 2.1 ou jeton personnel)."""
 import base64
 import hashlib
 import hmac
@@ -61,10 +61,14 @@ def connecter(nom, mdp):
 
 
 def ouvrir_session(user_id):
-    s = secret()
     with tx() as c:
-        c.execute("DELETE FROM sessions WHERE expires_at < now()")
-        c.execute("INSERT INTO sessions VALUES (%s, %s, %s)", (h(s), user_id, dans(days=SESSION_JOURS)))
+        return _ouvrir_session(c, user_id)
+
+
+def _ouvrir_session(c, user_id):
+    s = secret()
+    c.execute("DELETE FROM sessions WHERE expires_at < now()")
+    c.execute("INSERT INTO sessions VALUES (%s, %s, %s)", (h(s), user_id, dans(days=SESSION_JOURS)))
     return s
 
 
@@ -81,26 +85,30 @@ def fermer_session(jeton):
         c.execute("DELETE FROM sessions WHERE token_hash = %s", (h(jeton),))
 
 
-# --- invitations -----------------------------------------------------------------------------------
+# --- ouverture de compte ----------------------------------------------------------------------------
 
 def inviter(role, par=None):
     if role not in ROLES:
         raise Refus("Rôle inconnu.")
-    j = secret()
     with tx() as c:
-        c.execute("INSERT INTO invitations (token_hash, role, created_by, expires_at) VALUES (%s, %s, %s, %s)",
-                  (h(j), role, par, dans(days=INVITATION_JOURS)))
+        return _inviter(c, role, par)
+
+
+def _inviter(c, role, par=None):
+    j = secret()
+    c.execute("INSERT INTO invitations (token_hash, role, created_by, expires_at) VALUES (%s, %s, %s, %s)",
+              (h(j), role, par, dans(days=INVITATION_JOURS)))
     return j
 
 
 def premiere_invitation():
-    """Tant qu'aucun compte n'existe, chaque démarrage donne un nouveau lien administrateur dans les journaux."""
+    """À défaut d'administrateur actif, le démarrage renouvelle le lien d'amorçage."""
     with tx() as c:
-        c.execute("SELECT pg_advisory_xact_lock(815)")
-        if c.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+        c.execute("SELECT pg_advisory_xact_lock(816)")
+        if c.execute("SELECT 1 FROM users WHERE role = 'admin' AND active LIMIT 1").fetchone():
             return None
-        c.execute("DELETE FROM invitations")
-    return inviter("admin")
+        c.execute("DELETE FROM invitations WHERE role = 'admin' AND created_by IS NULL AND used_by IS NULL")
+        return _inviter(c, "admin")
 
 
 def invitation(jeton):
@@ -108,23 +116,49 @@ def invitation(jeton):
         return c.execute("SELECT * FROM invitations WHERE token_hash = %s AND used_by IS NULL AND expires_at > now()", (h(jeton),)).fetchone()
 
 
-def creer_compte(jeton, nom, mdp):
+def _identifiants(nom, mdp):
     nom = " ".join(nom.split())
-    if not 2 <= len(nom) <= 60:
+    if not 2 <= len(nom) <= 60 or "\0" in nom:
         raise Refus("Le nom doit avoir entre 2 et 60 caractères.")
     if not 10 <= len(mdp) <= 200:
-        raise Refus("Le mot de passe doit avoir au moins 10 caractères.")
-    mdp = hacher(mdp)
+        raise Refus("Le mot de passe doit avoir entre 10 et 200 caractères.")
+    return nom, hacher(mdp)
+
+
+def _inserer_compte(c, nom, mdp, role):
+    u = c.execute("INSERT INTO users (name, password_hash, role) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING id",
+                  (nom, mdp, role)).fetchone()
+    if not u:
+        raise Refus("Ce nom est déjà pris.")
+    return u["id"]
+
+
+def creer_compte(jeton, nom, mdp):
+    nom, mdp = _identifiants(nom, mdp)
     with tx() as c:
+        c.execute("SELECT pg_advisory_xact_lock(816)")   # synchronise l'amorçage et l'usage des invitations
         i = c.execute("SELECT * FROM invitations WHERE token_hash = %s AND used_by IS NULL AND expires_at > now() FOR UPDATE", (h(jeton),)).fetchone()
         if not i:
             raise Refus("Cette invitation a déjà servi ou a expiré.")
-        u = c.execute("INSERT INTO users (name, password_hash, role) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING RETURNING id",
-                      (nom, mdp, i["role"])).fetchone()
-        if not u:
-            raise Refus("Ce nom est déjà pris.")
-        c.execute("UPDATE invitations SET used_by = %s WHERE token_hash = %s", (u["id"], h(jeton)))
-    return ouvrir_session(u["id"])
+        user_id = _inserer_compte(c, nom, mdp, i["role"])
+        c.execute("UPDATE invitations SET used_by = %s WHERE token_hash = %s", (user_id, h(jeton)))
+        return _ouvrir_session(c, user_id)
+
+
+def inscrire(nom, mdp, adresse):
+    """Ouvre un compte contributeur et sa session, indépendamment de l'amorçage administrateur."""
+    # Le préfixe à tabulation est distinct des noms normalisés utilisés pour la connexion.
+    cle = "\tinscription:" + h(adresse)
+    with tx() as c:
+        c.execute("SELECT pg_advisory_xact_lock(817)")
+        c.execute("DELETE FROM login_failures WHERE at < now() - interval '15 minutes'")
+        if c.execute("SELECT count(*) n FROM login_failures WHERE name = %s", (cle,)).fetchone()["n"] >= 10:
+            raise Refus("Trop de tentatives d’inscription. Réessayez dans 15 minutes.")
+        c.execute("INSERT INTO login_failures (name) VALUES (%s)", (cle,))
+    nom, mdp = _identifiants(nom, mdp)
+    with tx() as c:
+        user_id = _inserer_compte(c, nom, mdp, "contributor")
+        return _ouvrir_session(c, user_id)
 
 
 def modifier_compte(admin, user_id, role, actif):

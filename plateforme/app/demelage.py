@@ -224,11 +224,11 @@ def calculer():
         juges = {(l["a"], l["b"]): l for l in c.execute("SELECT * FROM links WHERE NOT auto") if l["a"] in M and l["b"] in M}
         R = regles.rapprocher(M, {p: l["status"] for p, l in juges.items()}, proches)
 
-        ecart = lambda a, b: bool(M[a]["naissance"] and M[b]["naissance"] and abs(M[a]["naissance"] - M[b]["naissance"]) > regles.ECART_MAX)
-        rang = {"human": 0, "agents": 1, "rules": 2}
-        liens = [(a, b, l["status"] == "accepted", (rang[l["decided_by"]], -l["score"]), ecart(a, b))
+        ecart = lambda a, b: regles.ecart_naissance(M[a]["naissance"], M[b]["naissance"])
+        liens = [(a, b, l["status"] == "accepted", (regles.RANG_DECISION[l["decided_by"]], -l["score"]), ecart(a, b))
                  for (a, b), l in juges.items() if l["status"] in ("accepted", "rejected")]
-        liens += [(a, b, True, (2, -r[0]), ecart(a, b)) for (a, b), r in R.items() if r[2] == "accepted"]
+        liens += [(a, b, True, (regles.RANG_DECISION["rules"], -r[0]), ecart(a, b))
+                  for (a, b), r in R.items() if r[2] == "accepted"]
         personne, conflits = regles.regrouper(M, liens)
 
         cur = c.cursor()

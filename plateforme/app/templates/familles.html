@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titre %}Familles du Calvados{% endblock %}
+{% block contenu %}
+<h1>Familles du Calvados</h1>
+{% if communes %}
+<form class="rang" method="get" action="/familles">
+  <label class="champ">Nom ou prénom<input name="q" value="{{ q }}" maxlength="200"></label>
+  <label class="champ">Commune<select name="commune">
+    <option value="">Toutes les communes</option>
+    {% for code, nom in communes.items() %}<option value="{{ code }}"{% if code == commune %} selected{% endif %}>{{ nom }}</option>{% endfor %}
+  </select></label>
+  <button class="fort">Chercher</button>
+</form>
+{% if gens is none %}
+<p>Choisissez une commune pour explorer les familles reconstituées à partir des recensements et des actes.</p>
+<ul class="puces">{% for code, nom in communes.items() %}<li><a href="/familles?commune={{ code }}">{{ nom }}</a></li>{% endfor %}</ul>
+{% else %}
+<ul class="liste">{% for g in gens %}<li><a href="/famille/{{ g.id }}"><b>{{ g.nom }}{% if g.naissance %},{% endif %}</b>{% if g.naissance %} {{ g.naissance|jour }}{% endif %}</a>
+<span class="doux">{{ g.documents }} document{{ "s" if g.documents > 1 }}&nbsp;· {% for code in g.communes %}{{ communes[code] }}{{ ", " if not loop.last }}{% endfor %}</span></li>
+{% else %}<li class="vide">Aucun résultat dans l’édition publique.</li>{% endfor %}</ul>
+{% if gens|length == limite %}<p class="doux">Affichage limité aux {{ limite }} premiers résultats. Précisez le nom ou le prénom pour affiner la recherche.</p>{% endif %}
+{% endif %}
+{% else %}
+<p>L’édition publique est en préparation. La carte décrit l’avancement des transcriptions.</p>
+{% endif %}
+{% endblock %}

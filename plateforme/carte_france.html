@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carte des communes de France · Généalogie</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --papier: #f0f3f0;
+      --clair: #fcfdfb;
+      --texte: #1c2b45;
+      --secondaire: #4a5b70;
+      --trait: #b7c8c8;
+      --accent: #24488f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--papier); color: var(--texte); font: 1rem/1.5 system-ui, sans-serif; }
+    main { width: min(1200px, 100%); margin: auto; padding: 28px clamp(16px, 4vw, 48px) 36px; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.15; }
+    h2 { margin: 0 0 12px; font-size: 1.25rem; }
+    h3 { margin: 0 0 4px; font-size: 1rem; }
+    p { margin: 6px 0 12px; }
+    a { color: var(--accent); }
+    button, select, input { font: inherit; color: inherit; }
+    button, select, input {
+      min-height: 2.65rem; background: var(--clair); border: 1px solid #6c818b;
+      border-radius: 4px; padding: 6px 10px;
+    }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .introduction, .source { color: var(--secondaire); }
+    .barre { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin: 24px 0 14px; }
+    label { display: grid; gap: 4px; font-weight: 600; }
+    .barre label { flex: 1 1 16rem; min-width: 0; }
+    select, input { width: 100%; }
+    .atlas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(15rem, 1fr); gap: 16px; }
+    .carte, .recherche { border: 1px solid var(--trait); background: var(--clair); border-radius: 6px; padding: 16px; }
+    .zone { min-width: 0; }
+    .entete-carte { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+    #principale { display: block; width: 100%; height: clamp(280px, 53vh, 570px); background: #e7eef0; border-radius: 4px; }
+    svg path { fill: #bed4ce; stroke: #527378; stroke-width: .8; vector-effect: non-scaling-stroke; }
+    #principale path { cursor: pointer; }
+    #principale path:hover, #principale path.active { fill: #387187; stroke: var(--texte); }
+    .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+    .grille button { line-height: 1.25; padding: 8px; }
+    .grille button:hover, .resultat:hover { background: #e4efed; }
+    .grille svg { display: block; width: 100%; height: 66px; margin-bottom: 5px; background: #e7eef0; }
+    .encarts { margin-top: 16px; }
+    #resultats { padding: 0; list-style: none; margin: 0; max-height: 520px; overflow-y: auto; }
+    .resultat {
+      width: 100%; border: 0; border-radius: 0; border-top: 1px solid var(--trait);
+      background: var(--clair); text-align: left; padding: 8px 5px;
+    }
+    .resultat small { display: block; color: var(--secondaire); }
+    .source { margin-top: 16px; font-size: .9rem; }
+    @media (max-width: 760px) {
+      main { padding-top: 18px; }
+      .atlas { grid-template-columns: minmax(0, 1fr); }
+      .recherche { grid-row: 1; }
+      #principale { height: min(67vw, 440px); min-height: 230px; }
+      #resultats { max-height: 240px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Carte des communes de France</h1>
+  <p class="introduction">Contours administratifs de 2026. Retrouvez un lieu par son nom ou son code INSEE.</p>
+  <div class="barre">
+    <label>Département ou territoire
+      <select id="territoire"><option value="">France · vue d’ensemble</option></select>
+    </label>
+    <button id="national" type="button" hidden>Retour à la France</button>
+  </div>
+  <div class="atlas">
+    <section class="zone" aria-label="Carte géographique">
+      <div class="carte">
+        <div class="entete-carte">
+          <h2 id="titre-carte">France métropolitaine</h2>
+          <button type="button" id="recentrer" hidden>Recentrer</button>
+        </div>
+        <svg id="principale" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="titre-carte"></svg>
+        <p id="selection" role="status" hidden></p>
+      </div>
+      <section id="outremer" class="carte encarts">
+        <h2>Outre-mer</h2>
+        <div class="grille" id="encarts"></div>
+      </section>
+    </section>
+    <section class="recherche" aria-label="Recherche géographique">
+      <label>Commune ou lieu
+        <input id="recherche" type="search" autocomplete="off" placeholder="Nom ou code INSEE">
+      </label>
+      <p id="compte" role="status"></p>
+      <ul id="resultats"></ul>
+    </section>
+  </div>
+  <p class="source">Cette carte présente le découpage actuel. Le pilote généalogique utilise les communes d’époque des registres du Calvados.</p>
+  <p class="source">Source · <a href="https://www.data.gouv.fr/datasets/contours-administratifs">Contours administratifs, data.gouv.fr</a> ·
+    © IGN, contributeurs OpenStreetMap et producteurs locaux ·
+    <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a></p>
+</main>
+<script type="application/json" id="donnees">__CONTOURS_FRANCE__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const svg = $("principale");
+const ns = "http://www.w3.org/2000/svg";
+const converger = texte => texte.normalize("NFD").replace(/\p{Diacritic}/gu, "")
+  .toLocaleLowerCase("fr").replace(/œ/g, "oe").replace(/['’\-]/g, " ").trim();
+const territoires = JSON.parse($("donnees").textContent);
+const parCode = new Map(territoires.map(t => [t.code, t]));
+const lieux = territoires.flatMap(t => t.communes.map(c => ({
+  ...c, territoire: t, cle: converger(c.nom),
+}))).sort((a, b) => a.nom.localeCompare(b.nom, "fr") || a.code.localeCompare(b.code));
+const lieuxParCode = new Map(lieux.map(lieu => [lieu.code, lieu]));
+const estOutremer = t => t.code.length === 3;
+let ensemble = "", chemins = new Map(), cadre;
+
+function points(geometrie) {
+  return geometrie.flat(2);
+}
+
+function projection(entites) {
+  const longitudes = new Set();
+  let sud = 90, nord = -90;
+  for (const entite of entites) for (const [lon, lat] of points(entite.contour)) {
+    longitudes.add((lon + 360) % 360);
+    sud = Math.min(sud, lat);
+    nord = Math.max(nord, lat);
+  }
+  const valeurs = [...longitudes].sort((a, b) => a - b);
+  let bord = 0, ecart = -1;
+  for (const [i, valeur] of valeurs.entries()) {
+    const suivante = valeurs[(i + 1) % valeurs.length];
+    const distance = suivante - valeur + (i + 1 === valeurs.length ? 360 : 0);
+    if (distance > ecart) { ecart = distance; bord = suivante; }
+  }
+  const milieu = (nord + sud) / 2;
+  const facteur = Math.max(.25, Math.cos(milieu * Math.PI / 180));
+  return ([lon, lat]) => [((lon - bord + 720) % 360) * facteur, -lat];
+}
+
+function dessin(surface, entites, action) {
+  const projeter = projection(entites);
+  const elements = new Map(), fr = document.createDocumentFragment();
+  surface.replaceChildren();
+  for (const entite of entites) {
+    const forme = document.createElementNS(ns, "path");
+    const titre = document.createElementNS(ns, "title");
+    titre.textContent = entite.nom;
+    forme.append(titre);
+    forme.setAttribute("fill-rule", "evenodd");
+    forme.setAttribute("d", entite.contour.flatMap(polygone => polygone.map(anneau =>
+      "M" + anneau.map(point => projeter(point).map(v => v.toFixed(5)).join(" ")).join("L") + "Z"
+    )).join(""));
+    if (action) forme.addEventListener("click", () => action(entite));
+    fr.append(forme);
+    elements.set(entite.code, forme);
+  }
+  surface.append(fr);
+  return elements;
+}
+
+function cadrer(surface, element, marge) {
+  const b = element.getBBox();
+  const reserve = Math.max(.0005, Math.max(b.width, b.height) * marge);
+  const vue = [b.x - reserve, b.y - reserve, b.width + 2 * reserve, b.height + 2 * reserve].join(" ");
+  surface.setAttribute("viewBox", vue);
+  return vue;
+}
+
+function afficher(code) {
+  ensemble = code;
+  $("territoire").value = code;
+  $("national").hidden = !code;
+  $("recentrer").hidden = !code;
+  $("outremer").hidden = Boolean(code);
+  $("selection").hidden = true;
+  const territoire = parCode.get(code);
+  $("titre-carte").textContent = territoire ? territoire.nom : "France métropolitaine";
+  chemins = territoire
+    ? dessin(svg, territoire.communes, c => situer(lieuxParCode.get(c.code)))
+    : dessin(svg, territoires.filter(t => !estOutremer(t)), t => afficher(t.code));
+  cadre = cadrer(svg, svg, .055);
+  renseigner();
+}
+
+function nature(lieu) {
+  if (lieu.commune) return "Arrondissement municipal";
+  if (lieu.territoire.code === "986") return "Circonscription territoriale";
+  if (lieu.territoire.code === "984") return "District";
+  if (lieu.territoire.code === "989") return "Territoire";
+  return "Commune";
+}
+
+function situer(lieu) {
+  if (ensemble !== lieu.territoire.code) afficher(lieu.territoire.code);
+  svg.querySelector(".active")?.classList.remove("active");
+  const forme = chemins.get(lieu.code);
+  forme.classList.add("active");
+  cadrer(svg, forme, .55);
+  $("selection").hidden = false;
+  $("selection").textContent = `${lieu.nom} · ${nature(lieu)} · ${lieu.code}`;
+}
+
+function renseigner() {
+  const q = converger($("recherche").value);
+  const territoire = parCode.get(ensemble);
+  const candidats = q
+    ? lieux.filter(lieu => (!ensemble || lieu.territoire.code === ensemble) &&
+      (lieu.code.toLowerCase().startsWith(q) || lieu.cle.includes(q)))
+    : territoire ? territoire.communes.map(c => lieuxParCode.get(c.code)) : [];
+  $("compte").textContent = !q && !territoire
+    ? `${lieux.length.toLocaleString("fr-FR")} communes et zonages dans ${territoires.length} territoires.`
+    : !candidats.length ? "Aucun lieu trouvé."
+    : candidats.length > 30 ? `${candidats.length.toLocaleString("fr-FR")} résultats, 30 affichés.`
+    : `${candidats.length} résultat${candidats.length > 1 ? "s" : ""}.`;
+  $("resultats").replaceChildren(...candidats.slice(0, 30).map(lieu => {
+    const item = document.createElement("li"), bouton = document.createElement("button"), detail = document.createElement("small");
+    bouton.type = "button";
+    bouton.className = "resultat";
+    bouton.textContent = lieu.nom;
+    detail.textContent = `${lieu.territoire.nom} · ${nature(lieu)} · ${lieu.code}`;
+    bouton.append(detail);
+    bouton.addEventListener("click", () => {
+      situer(lieu);
+      $("titre-carte").scrollIntoView({block: "nearest"});
+    });
+    item.append(bouton);
+    return item;
+  }));
+}
+
+for (const territoire of territoires) {
+  $("territoire").append(new Option(`${territoire.code} · ${territoire.nom}`, territoire.code));
+  if (estOutremer(territoire)) {
+    const bouton = document.createElement("button"), vignette = document.createElementNS(ns, "svg");
+    bouton.type = "button";
+    vignette.setAttribute("aria-hidden", "true");
+    bouton.append(vignette, territoire.nom);
+    bouton.addEventListener("click", () => afficher(territoire.code));
+    $("encarts").append(bouton);
+    dessin(vignette, [territoire]);
+    cadrer(vignette, vignette, .06);
+  }
+}
+$("territoire").addEventListener("change", e => afficher(e.target.value));
+$("national").addEventListener("click", () => afficher(""));
+$("recentrer").addEventListener("click", () => svg.setAttribute("viewBox", cadre));
+$("recherche").addEventListener("input", renseigner);
+afficher("");
+</script>
+</body>
+</html>

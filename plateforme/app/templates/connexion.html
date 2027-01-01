@@ -7,5 +7,5 @@
 <label class="champ">Nom<input name="nom" required autocomplete="username" value="{{ nom_saisi or '' }}"></label>
 <label class="champ">Mot de passe<input name="mdp" type="password" required autocomplete="current-password"></label>
 <button class="fort">Se connecter</button></form>
-<p class="doux">Les comptes se créent sur invitation d'un administrateur.</p>
+<p><a href="/inscription{% if suite != '/' %}?suite={{ suite|urlencode }}{% endif %}">Créer un compte</a></p>
 {% endblock %}

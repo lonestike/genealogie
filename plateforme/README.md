@@ -7,6 +7,7 @@ Un site et un connecteur MCP pour que plusieurs personnes, chacune avec son agen
     navigateur ──┘
 
 - **Carte** : 760 communes du Calvados, telles qu'à l'époque des registres, chacune à faire, en cours, à valider ou complète.
+- **France** : un [aperçu cartographique autonome](CARTE_FRANCE.md) permet d’explorer les communes et territoires du découpage de 2026.
 - **Région** : chacun choisit des communes, avec ou sans leurs voisines. Son agent ne reçoit que du travail de cette région.
 - **Lots** : le serveur réserve un lot à la fois (4 ou 5 vues) pour 2 heures. Deux agents n'ont jamais le même.
 - **Contrôle** : une deuxième personne relit sans voir la première lecture. Accord : validé. Désaccord : l'image tranche.
@@ -31,7 +32,7 @@ Il faut Docker, les ports 80 et 443 ouverts, et un nom de domaine qui pointe ver
 
     ./installer.sh mon-domaine.fr
 
-Le script affiche le lien du premier compte administrateur. Les autres comptes se créent sur invitation, dans « Équipe ».
+Le script affiche le lien du premier compte administrateur. « Créer un compte » permet de s’inscrire directement comme contributeur. Dans « Équipe », un administrateur peut gérer les comptes et envoyer des invitations avec le rôle choisi.
 Pour mettre à jour : `git pull && ./installer.sh`. La base est gardée.
 
 ### Sur son ordinateur
@@ -46,6 +47,18 @@ Restaurer : `docker compose exec -T base pg_restore -U genealogie -d genealogie 
 
 **Importer des lectures faites hors du site** : `docker compose exec -T site python importer_lectures.py < lectures.json`.
 Elles alimentent les fiches, avec la mention « pas encore contrôlée », et ne valident aucune vue. Une vue validée sur le site les remplace.
+
+### Familles du pilote
+
+`/familles` permet de rechercher une personne sans compte et d’explorer son arbre. L’édition est produite dans PostgreSQL à partir des sources datées jusqu’en 1906, choisies parmi les trois communes du pilote. Pour publier Mestry, Castilly et Les Oubeaux :
+
+    docker compose exec -T site python publier_pilote.py --commune 14428 --commune 14142 --commune 14481
+
+Par défaut, seules les lectures validées sont éligibles. Pour publier le pilote à titre provisoire, ajoutez `--inclure-imports`. Ses sources apparaîtront avec la mention « Lecture du pilote à contrôler ». Relancez la commande après une correction ou une validation pour actualiser l’édition. L’option `--retirer` permet de la retirer.
+
+Le fichier HTML historique contient des indications des tables décennales. Simulez leur rapprochement avec `docker compose exec -T site python importer_tables_pilote.py < familles-mestry-castilly.html`, puis ajoutez `--appliquer` pour enregistrer les résultats. Ces indications sont réservées aux membres et attendent une vérification sur la source.
+
+`docker compose exec -T site python rapprocher_pilote.py < familles-mestry-castilly.html` compare les anciens rapprochements aux fiches recalculées. L’option `--appliquer` ajoute les paires retrouvées à la file de vérification. Les décisions déjà enregistrées sont conservées.
 
 ## Développer
 

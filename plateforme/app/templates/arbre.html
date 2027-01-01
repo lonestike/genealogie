@@ -1,0 +1,51 @@
+{% if arbre %}
+{% set preuves = {"acte": "Filiation appuyée par un acte", "recensement": "Filiation d’après un recensement"} %}
+<section class="arbre-famille" aria-labelledby="titre-arbre">
+  <div class="arbre-tete">
+    <h2 id="titre-arbre">Arbre familial</h2>
+    <div class="arbre-commandes" data-commandes-arbre hidden aria-label="Navigation dans l’arbre">
+      {% if arbre.parents %}<button type="button" data-position-arbre="ascendants">Ascendants</button>{% endif %}
+      <button type="button" data-position-arbre="centre">Centrer</button>
+      {% if arbre.enfants %}<button type="button" data-position-arbre="descendants">Descendants</button>{% endif %}
+    </div>
+  </div>
+  <div class="arbre-defile" data-vue-arbre data-centre-x="{{ arbre.centre_x }}" data-centre-y="{{ arbre.centre_y }}"
+       tabindex="0" role="region" aria-label="Arbre familial défilant">
+    <svg class="arbre-graphique" width="{{ arbre.large }}" height="{{ arbre.haut }}"
+         viewBox="0 0 {{ arbre.large }} {{ arbre.haut }}" role="group" aria-labelledby="etiquette-arbre">
+      <title id="etiquette-arbre">Ascendants et descendants</title>
+      {% for c in arbre.centres %}
+      <text class="arbre-generation" x="{{ c.x }}" y="27">{{ c.titre }}</text>
+      {% endfor %}
+      {% for a in arbre.arcs %}
+      <path class="arbre-trait arbre-trait-{{ a.preuve }}" d="{{ a.trace }}" aria-hidden="true"/>
+      {% endfor %}
+      {% for n in arbre.noeuds %}
+      <foreignObject x="{{ n.x }}" y="{{ n.y }}" width="{{ arbre.carte_large }}" height="{{ arbre.carte_haut }}">
+        <div class="arbre-conteneur" xmlns="http://www.w3.org/1999/xhtml">
+          {% if n.centre %}
+          <div class="arbre-carte arbre-carte-centre">
+            <strong>{{ n.nom }}</strong>
+            {% if n.naissance %}<small>{{ n.naissance|jour }}</small>{% endif %}
+          </div>
+          {% else %}
+          <a class="arbre-carte" href="{{ n.url }}"
+             aria-label="{{ n.nom }}{% if n.naissance %}, {{ n.naissance|jour }}{% endif %}, {{ n.generation }}, {{ preuves[n.preuve] }}"
+             title="{{ n.nom }}{% if n.naissance %}, {{ n.naissance|jour }}{% endif %}">
+            <strong>{{ n.nom }}</strong>
+            {% if n.naissance %}<small>{{ n.naissance|jour }}</small>{% endif %}
+          </a>
+          {% endif %}
+        </div>
+      </foreignObject>
+      {% endfor %}
+    </svg>
+  </div>
+  <ul class="arbre-legende" aria-label="Sources des liens de filiation">
+    {% for type, texte in preuves.items() if type in arbre.preuves %}
+    <li><span class="arbre-cle arbre-cle-{{ type }}" aria-hidden="true"></span>{{ texte }}</li>
+    {% endfor %}
+  </ul>
+  {% if arbre.coupe %}<p class="doux">Ouvrez la fiche d’un proche pour poursuivre dans les branches plus étendues.</p>{% endif %}
+</section>
+{% endif %}

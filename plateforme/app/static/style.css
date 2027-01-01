@@ -118,6 +118,18 @@ nav{margin-left:0}
 
 /* personnes */
 .documents{padding-left:26px}.documents li{margin:0 0 12px}.documents li:target{background:var(--feuille);outline:8px solid var(--feuille)}
+.documents summary{cursor:pointer}.table-defile{overflow-x:auto;margin:12px 0}.table-defile table{min-width:600px}.table-defile th,.table-defile td{text-align:left;padding:8px;border-bottom:1px solid #d5dadb;vertical-align:top}
+.table-document .personne-courante{background:var(--feuille)}
+@media(max-width:700px){
+  .table-defile table{min-width:0}
+  .table-document,.table-document tbody,.table-document tr,.table-document td{display:block;width:100%}
+  .table-document thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .table-document tr{padding:10px 8px;border-bottom:1px solid var(--trait)}
+  .table-document td{display:grid;grid-template-columns:6.5rem minmax(0,1fr);gap:8px;border:0;padding:2px 0;overflow-wrap:anywhere}
+  .table-document td:first-child{display:block;font-weight:700}
+  .table-document td:not(:first-child)::before{content:attr(data-label);color:var(--doux)}
+  .table-document td:empty{display:none}
+}
 .faits{margin:0 0 12px}.faits>div{display:grid;grid-template-columns:170px minmax(0,1fr);gap:2px 16px;padding:6px 0;border-bottom:1px solid var(--trait)}
 .faits dt{color:var(--doux)}.faits dd{margin:0}.faits dd>span{display:block}
 .note{font-size:14px;vertical-align:super;line-height:0;padding:0 2px}
