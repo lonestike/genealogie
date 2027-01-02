@@ -27,7 +27,7 @@ journal = logging.getLogger("uvicorn.error")
 CHAMPS = {**comparaison.CHAMPS, **comparaison.FICHE, "line": "numéro de ligne", "residence": "domicile"}
 modeles = Jinja2Templates(ICI / "templates")
 modeles.env.globals.update(STATUTS=travail.STATUTS, ETAPES=travail.ETAPES, GENRES=travail.GENRES, ROLES=comptes.ROLES,
-                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, VERDICTS=demelage.VERDICTS, ETATS=demelage.ETATS, CHAMPS=CHAMPS, URL=URL)
+                           TYPES=comparaison.TYPES, LIENS=comparaison.LIENS, nom=comparaison.nom, repere=comparaison.repere, VERDICTS=demelage.VERDICTS, ETATS=demelage.ETATS, ETATS_PERSONNE=demelage.ETATS_PERSONNE, CHAMPS=CHAMPS, URL=URL)
 modeles.env.filters["quand"] = lambda d: d.strftime("%d/%m/%Y à %H:%M UTC") if d else ""
 
 
@@ -228,14 +228,15 @@ def famille(req):
     uid = req.path_params["id"]
     with db.tx() as c:
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        x = publication.fiche(c, uid)
-        if not x:
+        res = publication.affichage(c, uid)
+        if not res:
             raise HTTPException(404, "Fiche absente de l’édition publique.")
-        if x["id"] != uid:
-            return RedirectResponse(f"/famille/{x['id']}", 302)
-        graphique = arbre.construire(c, uid, lire_liens=publication.liens_arbre,
+        x, canonique = res
+        if canonique != uid:
+            return RedirectResponse(f"/famille/{canonique}", 302)
+        graphique = arbre.construire(c, canonique, lire_liens=publication.liens_arbre,
                                      lire_personnes=publication.personnes_arbre)
-    return page(req, "famille.html", x=x, arbre=graphique)
+    return page(req, "personne.html", x=x, arbre=graphique, tables=[])
 
 
 @route("/personnes", acces="membre")
@@ -246,11 +247,11 @@ def personnes(req):
 
 @route("/personne/{id:int}", acces="membre")
 def personne(req):
-    x = demelage.fiche(req.path_params["id"])
+    fiche = demelage.fiche(req.path_params["id"])
     with db.tx() as c:
-        graphique = arbre.construire(c, x["personne"])
-        tables = tables_pilote.fiche(c, [d["mention"] for d in x["documents"]], personne=x["personne"])
-    return page(req, "personne.html", x=x, arbre=graphique, tables=tables)
+        graphique = arbre.construire(c, fiche["personne"])
+        tables = tables_pilote.fiche(c, [d["mention"] for d in fiche["documents"]], personne=fiche["personne"])
+    return page(req, "personne.html", x=demelage.affichage(fiche), arbre=graphique, tables=tables)
 
 
 @route("/lien/{id:int}", acces="membre")

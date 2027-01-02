@@ -104,12 +104,22 @@ def publier(c, communes, *, inclure_imports=False):
             preuve = "recensement" if r["derived"] or lignes[a]["type"] == "household" else "acte"
             parents.add((uuids[groupes[a]], uuids[groupes[b]], preuve))
 
+    conjoints = set()
+    for r in c.execute(
+        """SELECT a, b FROM relations
+           WHERE type = 'spouse_of' AND a = ANY(%(ids)s) AND b = ANY(%(ids)s)""",
+        {"ids": list(lignes)}):
+        a, b = r["a"], r["b"]
+        if groupes[a] != groupes[b]:
+            conjoints.add(tuple(sorted((uuids[groupes[a]], uuids[groupes[b]]))))
+
     archiver(c)
     with c.cursor() as cur:
         cur.executemany("INSERT INTO publication_personnes VALUES (%s, %s, %s, %s, %s, %s, %s)", fiches)
         cur.executemany("UPDATE publication_identifiants SET personne = %s WHERE mention = %s",
                         [(uuids[groupe], i) for i, groupe in groupes.items()])
         cur.executemany("INSERT INTO publication_parentes VALUES (%s, %s, %s)", sorted(parents))
+        cur.executemany("INSERT INTO publication_conjoints VALUES (%s, %s)", sorted(conjoints))
     return len(fiches), len(lignes)
 
 
@@ -142,6 +152,101 @@ def liens_arbre(c, ids):
            WHERE enfant = ANY(%(ids)s) OR parent = ANY(%(ids)s)""", {"ids": list(ids)})]
 
 
+def conjoints_de(c, uid):
+    return [r["conjoint"] for r in c.execute(
+        """SELECT CASE WHEN a = %(id)s THEN b ELSE a END AS conjoint
+           FROM publication_conjoints WHERE a = %(id)s OR b = %(id)s""", {"id": uid})]
+
+
 def personnes_arbre(c, ids):
-    return {r["id"]: dict(nom=r["nom"], naissance=r["naissance"], annee=r["annee"], url=f"/famille/{r['id']}")
-            for r in c.execute("SELECT id, nom, naissance, annee FROM publication_personnes WHERE id = ANY(%s)", (list(ids),))}
+    out = {}
+    for r in c.execute("SELECT id, nom, naissance, annee, fiche FROM publication_personnes WHERE id = ANY(%s)", (list(ids),)):
+        docs = r["fiche"]["documents"]
+        etat = demelage.etat_personne([dict(naissance=d["naissance"], annee=d["annee"],
+                                            douteux=["incertain"] if d["incertain"] else [],
+                                            source={"lot": 1 if d["controle"] else None}) for d in docs])
+        out[r["id"]] = dict(nom=r["nom"], naissance=r["naissance"], annee=r["annee"], url=f"/famille/{r['id']}",
+                            documents=len(docs), controles=etat["controles"], etat=etat["etat"], alertes=etat["alertes"])
+    return out
+
+
+def _fermeture(c, uid, generations=3):
+    """Personnes atteignables depuis uid par les parentés publiées, à trois générations."""
+    ids = {uid}
+    for _ in range(generations):
+        voisins = {x for lien in liens_arbre(c, list(ids)) for x in lien[:2]}
+        if voisins <= ids:
+            break
+        ids |= voisins
+    return ids
+
+
+def affichage(c, uid):
+    """Forme commune d'affichage d'une fiche publique : mêmes clés que demelage.affichage, sans aucune donnée de travail.
+    Rend (fiche, identifiant canonique) ou None."""
+    r = fiche(c, uid)
+    if not r:
+        return None
+    docs = []
+    for i, d in enumerate(r["fiche"]["documents"], 1):
+        docs.append(dict(n=i, titre=d["type"], date=d["date"], commune=d["commune"], nom=d["nom"], detail=d["place"],
+                         repere=d["repere"], lien=d["lien"],
+                         source_libelle=f"Archives du Calvados (AD14), ARK {d['cote']}",
+                         controle=d["controle"], douteux=["lecture incertaine signalée"] if d["incertain"] else [],
+                         personnes=[dict(nom=p["nom"], url=f"/famille/{p['id']}", courant=p["courant"], place=p["place"],
+                                         naissance=p["naissance"], lieu_naissance=p["lieu_naissance"], metier=p["metier"],
+                                         incertain=p["incertain"]) for p in d["personnes"]]))
+    validation = demelage.etat_personne([dict(naissance=d["naissance"], annee=d["annee"],
+                                              douteux=["incertain"] if d["incertain"] else [],
+                                              source={"lot": 1 if d["controle"] else None})
+                                         for d in r["fiche"]["documents"]])
+    conjoints = conjoints_de(c, r["id"])
+    fiches = personnes_arbre(c, _fermeture(c, r["id"]) | set(conjoints))
+    liens = {(e, p) for e, p, _ in liens_arbre(c, list(fiches)) if e in fiches and p in fiches}   # un lien par preuve : une seule fois ici
+    ordre = lambda i: (fiches[i]["annee"] or 9999, fiches[i]["nom"], str(i))
+    parents, enfants = defaultdict(list), defaultdict(list)
+    for e, p in sorted(liens, key=lambda x: (ordre(x[0]), ordre(x[1]))):
+        parents[e].append(p); enfants[p].append(e)
+
+    def noeud(i, lien_texte, suite=()):
+        return fiches[i] | {"lien": lien_texte, "suite": list(suite), "centre": i == r["id"]}
+
+    def descendants(i, vus, profondeur=0):
+        return [noeud(e, ("enfant", "petit-enfant", "arrière-petit-enfant")[min(profondeur, 2)],
+                      descendants(e, vus | {e}, profondeur + 1)) for e in enfants.get(i, []) if e not in vus]
+
+    centre = noeud(r["id"], "personne affichée", descendants(r["id"], {r["id"]}))
+    fratrie, communs = [], {}
+    for p in parents.get(r["id"], []):
+        for s in enfants.get(p, []):
+            if s != r["id"]:
+                communs.setdefault(s, []).append(fiches[p]["nom"])
+    for s in sorted(communs, key=lambda i: fiches[i]["nom"]):
+        fratrie.append(noeud(s, "frère ou sœur") | {"parents_communs": communs[s]})
+    if parents.get(r["id"]):
+        # remonter la première ligne de parents, puis rattacher le centre au plus bas
+        ligne, courant, vus = [], parents[r["id"]][0], {r["id"]}
+        while courant and courant not in vus:
+            vus.add(courant); ligne.append(courant)
+            courant = parents.get(courant, [None])[0]
+        haut = noeud(ligne[-1], "ascendant")
+        n = haut
+        for anc in reversed(ligne[:-1]):
+            suivant = noeud(anc, "ascendant")
+            n["suite"] = [suivant]; n = suivant
+        n["suite"] = [centre, *fratrie]
+        plan = [haut, *[noeud(p, "ascendant") for p in parents[r["id"]][1:]]]
+    else:
+        plan = [centre, *fratrie]
+    famille = {}
+    if parents.get(r["id"]):
+        famille["Parents"] = [{**fiches[p], "sources": [0]} for p in parents[r["id"]]]
+    if conjoints:
+        famille["Conjoints"] = [{**fiches[p], "sources": [0]} for p in sorted(conjoints, key=ordre)]
+    if enfants.get(r["id"]):
+        famille["Enfants"] = [{**fiches[e], "sources": [0]} for e in enfants[r["id"]]]
+    if fratrie:
+        famille["Frères et sœurs"] = [{**f, "sources": [0]} for f in fratrie]
+    return dict(public=True, id=r["id"], nom=r["nom"], naissance=r["naissance"], communes=r["communes"],
+                documents=docs, validation=validation, plan=plan, famille=famille,
+                faits={}, doutes=[], liens=[]), r["id"]

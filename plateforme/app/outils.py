@@ -114,7 +114,7 @@ def creer(url):
 
     @s.tool(title="Voir une personne", annotations=LECTURE)
     def fiche_personne(personne: Annotated[int, Field(description="Numéro de la personne ou d'une de ses mentions")]) -> dict:
-        """Tous les documents d'une personne avec leur lien, ses faits, sa famille, son ascendance et les liens encore douteux."""
+        """Tous les documents d'une personne avec leur lien, ses faits, sa famille (parents, conjoints, enfants, frères et sœurs), son ascendance, sa descendance, son état de validation et les liens encore douteux."""
         return proprement(demelage.fiche, personne)
 
     @s.tool(title="Proposer ou contester un lien", annotations=ECRITURE)

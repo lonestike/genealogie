@@ -103,8 +103,9 @@ def construire(c, personne, *, lire_liens=liens_internes, lire_personnes=personn
     """Les lecteurs publics fournissent uniquement des personnes et des preuves publiables.
 
     Les liens sont des triplets (enfant, parent, preuve). Les fiches donnent le
-    nom, l'année de naissance et l'URL de la personne. Les clés des fiches et
-    des liens peuvent être les identifiants internes ou des identifiants publics.
+    nom, l'année de naissance et l'URL de la personne, et quand elles les
+    connaissent, son état de validation et ses nombres de documents. Les clés
+    des fiches et des liens peuvent être les identifiants internes ou publics.
     """
     asc, ids_asc, coupe_asc = developper(c, personne, lire_liens, True)
     desc, ids_desc, coupe_desc = developper(c, personne, lire_liens, False)
@@ -139,7 +140,8 @@ def construire(c, personne, *, lire_liens=liens_internes, lire_personnes=personn
     arcs = [chemin(a, y_a, b, y_b, centre - centre_asc, preuve) for a, y_a, b, y_b, preuve in liens_asc]
     arcs += [chemin(a, y_a, b, y_b, centre - centre_desc, preuve) for a, y_a, b, y_b, preuve in liens_desc]
     noeuds = [dict(x=x(col), y=y + ENTETE, centre=col == 0, nom=f["nom"], generation=TITRES[col + 3],
-                   naissance=f.get("naissance", ""), url=f["url"], preuve=preuve)
+                   naissance=f.get("naissance", ""), url=f["url"], preuve=preuve,
+                   etat=f.get("etat", ""), documents=f.get("documents", 0), controles=f.get("controles", 0))
               for col, y, f, preuve in sorted(cases, key=lambda case: case[:2])]
     return dict(
         large=LARGEUR + 2 * MARGE + (fin - debut) * PAS_X,
