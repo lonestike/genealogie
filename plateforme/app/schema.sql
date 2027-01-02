@@ -160,6 +160,11 @@ CREATE TABLE IF NOT EXISTS publication_parentes (
   preuve text NOT NULL CHECK (preuve IN ('acte', 'recensement')),
   PRIMARY KEY (enfant, parent, preuve), CHECK (enfant <> parent));
 CREATE INDEX IF NOT EXISTS publication_parentes_parent ON publication_parentes (parent);
+CREATE TABLE IF NOT EXISTS publication_conjoints (
+  a uuid NOT NULL REFERENCES publication_personnes ON DELETE CASCADE,
+  b uuid NOT NULL REFERENCES publication_personnes ON DELETE CASCADE,
+  PRIMARY KEY (a, b), CHECK (a < b));
+CREATE INDEX IF NOT EXISTS publication_conjoints_b ON publication_conjoints (b);
 
 -- 5. ÉTAT D'UNE COMMUNE, toujours déduit des lots : personne ne le saisit.
 DROP VIEW IF EXISTS commune_status;

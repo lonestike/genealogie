@@ -48,7 +48,7 @@ def test_familles_publiques_et_identifiants_stables(gens, site):
             assert publication.fiche(c, uid)["nom"] == "Émile Testier"
     finally:
         with db.tx() as c:
-            c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes")
+            c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes, publication_conjoints")
 
 
 def test_parente_prouvee_deux_fois_affichee_une_fois(gens, site):
@@ -75,4 +75,33 @@ def test_parente_prouvee_deux_fois_affichee_une_fois(gens, site):
         assert [g["nom"] for g in parent["plan"][0]["suite"]] == ["Émile Testier"]
     finally:
         with db.tx() as c:
-            c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes")
+            c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes, publication_conjoints")
+
+
+def test_conjoints_publics_dedoubles_et_sources_privees_exclues(gens, site):
+    """Un couple cité par deux sources apparaît une fois sur chaque fiche ; un conjoint connu après 1906 reste caché."""
+    couple = [p("p1", "Émile", "Testier", sex="M", birth_date="1855"),
+              p("p2", "Alice", "Testier", sex="F", birth_date="1857")]
+    deposer(96, [acte("marriage", "1880-05-01", couple, [("p1", "spouse_of", "p2")])], commune="14428")
+    deposer(97, [acte("household", "1885", couple, [("p1", "spouse_of", "p2")])], commune="14428")
+    deposer(98, [acte("household", "1930", [
+        p("p1", "Émile", "Testier", sex="M", birth_date="1855"),
+        p("p2", "Privée", "Demonstration", sex="F"),
+    ], [("p1", "spouse_of", "p2")])], commune="14428")
+    demelage.calculer()
+    anonyme = client(site)
+    try:
+        with db.tx() as c:
+            assert publication.publier(c, ["14428"]) == (2, 4)
+            ids = {r["nom"]: r["id"] for r in c.execute("SELECT id, nom FROM publication_personnes")}
+            emile, _ = publication.affichage(c, ids["Émile Testier"])
+            alice, _ = publication.affichage(c, ids["Alice Testier"])
+        assert [g["nom"] for g in emile["famille"]["Conjoints"]] == ["Alice Testier"]
+        assert [g["nom"] for g in alice["famille"]["Conjoints"]] == ["Émile Testier"]
+        with db.tx() as c:
+            assert c.execute("SELECT count(*) AS n FROM publication_conjoints").fetchone()["n"] == 1
+        assert "Privée Demonstration" not in str(emile["famille"])
+        assert "Privée Demonstration" not in anonyme.get(f"/famille/{ids['Émile Testier']}").text
+    finally:
+        with db.tx() as c:
+            c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes, publication_conjoints")

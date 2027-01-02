@@ -104,12 +104,22 @@ def publier(c, communes, *, inclure_imports=False):
             preuve = "recensement" if r["derived"] or lignes[a]["type"] == "household" else "acte"
             parents.add((uuids[groupes[a]], uuids[groupes[b]], preuve))
 
+    conjoints = set()
+    for r in c.execute(
+        """SELECT a, b FROM relations
+           WHERE type = 'spouse_of' AND a = ANY(%(ids)s) AND b = ANY(%(ids)s)""",
+        {"ids": list(lignes)}):
+        a, b = r["a"], r["b"]
+        if groupes[a] != groupes[b]:
+            conjoints.add(tuple(sorted((uuids[groupes[a]], uuids[groupes[b]]))))
+
     archiver(c)
     with c.cursor() as cur:
         cur.executemany("INSERT INTO publication_personnes VALUES (%s, %s, %s, %s, %s, %s, %s)", fiches)
         cur.executemany("UPDATE publication_identifiants SET personne = %s WHERE mention = %s",
                         [(uuids[groupe], i) for i, groupe in groupes.items()])
         cur.executemany("INSERT INTO publication_parentes VALUES (%s, %s, %s)", sorted(parents))
+        cur.executemany("INSERT INTO publication_conjoints VALUES (%s, %s)", sorted(conjoints))
     return len(fiches), len(lignes)
 
 
@@ -140,6 +150,12 @@ def liens_arbre(c, ids):
     return [(r["enfant"], r["parent"], r["preuve"]) for r in c.execute(
         """SELECT enfant, parent, preuve FROM publication_parentes
            WHERE enfant = ANY(%(ids)s) OR parent = ANY(%(ids)s)""", {"ids": list(ids)})]
+
+
+def conjoints_de(c, uid):
+    return [r["conjoint"] for r in c.execute(
+        """SELECT CASE WHEN a = %(id)s THEN b ELSE a END AS conjoint
+           FROM publication_conjoints WHERE a = %(id)s OR b = %(id)s""", {"id": uid})]
 
 
 def personnes_arbre(c, ids):
@@ -184,7 +200,8 @@ def affichage(c, uid):
                                               douteux=["incertain"] if d["incertain"] else [],
                                               source={"lot": 1 if d["controle"] else None})
                                          for d in r["fiche"]["documents"]])
-    fiches = personnes_arbre(c, list(_fermeture(c, r["id"])))
+    conjoints = conjoints_de(c, r["id"])
+    fiches = personnes_arbre(c, _fermeture(c, r["id"]) | set(conjoints))
     liens = {(e, p) for e, p, _ in liens_arbre(c, list(fiches)) if e in fiches and p in fiches}   # un lien par preuve : une seule fois ici
     ordre = lambda i: (fiches[i]["annee"] or 9999, fiches[i]["nom"], str(i))
     parents, enfants = defaultdict(list), defaultdict(list)
@@ -224,10 +241,12 @@ def affichage(c, uid):
     famille = {}
     if parents.get(r["id"]):
         famille["Parents"] = [{**fiches[p], "sources": [0]} for p in parents[r["id"]]]
-    if fratrie:
-        famille["Frères et sœurs"] = [{**f, "sources": [0]} for f in fratrie]
+    if conjoints:
+        famille["Conjoints"] = [{**fiches[p], "sources": [0]} for p in sorted(conjoints, key=ordre)]
     if enfants.get(r["id"]):
         famille["Enfants"] = [{**fiches[e], "sources": [0]} for e in enfants[r["id"]]]
+    if fratrie:
+        famille["Frères et sœurs"] = [{**f, "sources": [0]} for f in fratrie]
     return dict(public=True, id=r["id"], nom=r["nom"], naissance=r["naissance"], communes=r["communes"],
                 documents=docs, validation=validation, plan=plan, famille=famille,
                 faits={}, doutes=[], liens=[]), r["id"]
