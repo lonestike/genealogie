@@ -469,7 +469,7 @@ def ascendance(c, personne, generations=4):
                 vus.add(r["p"]); suivant.append(r["p"]); parents.setdefault(r["e"], []).append(r["p"])
         niveau = suivant
     gens = resume_personnes(c, vus)
-    arbre = lambda p: {**gens[p], "parents": [arbre(q) for q in parents.get(p, [])]}
+    arbre = lambda p: {**gens[p], "parents": [arbre(q) for q in sorted(parents.get(p, []), key=lambda q: (gens[q]["annee"] or 9999, gens[q]["nom"]))]}
     return arbre(personne)["parents"]
 
 
@@ -484,7 +484,7 @@ def descendance(c, personne, generations=3):
                 vus.add(r["e"]); suivant.append(r["e"]); enfants.setdefault(r["p"], []).append(r["e"])
         niveau = suivant
     gens = resume_personnes(c, vus)
-    arbre = lambda p: {**gens[p], "enfants": [arbre(q) for q in enfants.get(p, [])]}
+    arbre = lambda p: {**gens[p], "enfants": [arbre(q) for q in sorted(enfants.get(p, []), key=lambda q: (gens[q]["annee"] or 9999, gens[q]["nom"]))]}
     return arbre(personne)["enfants"]
 
 

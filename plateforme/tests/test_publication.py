@@ -34,6 +34,7 @@ def test_familles_publiques_et_identifiants_stables(gens, site):
         assert "Arbre familial" in fiche.text and "Public Testier" in fiche.text
         assert "Vue compacte" in fiche.text and "Arbre graphique" in fiche.text and "Édition publique" in fiche.text
         assert "À faire" not in fiche.text and "/personne/" not in fiche.text and '<ol class="documents">' not in fiche.text
+        assert 'style="' not in fiche.text                       # la politique de sécurité bloque les styles en ligne
         assert "1930" not in fiche.text and "Privee" not in fiche.text and "Domicile privé" not in fiche.text
         assert "Archives du Calvados (AD14)" in fiche.text
         assert anonyme.get(f"/personne/{identifiant}").status_code == 303
@@ -45,6 +46,33 @@ def test_familles_publiques_et_identifiants_stables(gens, site):
         with db.tx() as c:
             publication.publier(c, ["14428"])
             assert publication.fiche(c, uid)["nom"] == "Émile Testier"
+    finally:
+        with db.tx() as c:
+            c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes")
+
+
+def test_parente_prouvee_deux_fois_affichee_une_fois(gens, site):
+    """Un acte et un recensement qui disent le même lien ne doublent ni l'arbre ni la famille."""
+    deposer(94, [acte("birth", "1880-01-02", [
+        p("p1", "Émile", "Testier", birth_date="1880-01-02"),
+        p("p2", "Public", "Testier", birth_date="1850-03-04"),
+    ], [("p1", "child_of", "p2")])], commune="14428")
+    deposer(95, [acte("household", "1886", [
+        p("p1", "Émile", "Testier", birth_date="1880-01-02"),
+        p("p2", "Public", "Testier", birth_date="1850-03-04"),
+    ], [("p1", "child_of", "p2")])], commune="14428")
+    demelage.calculer()
+    try:
+        with db.tx() as c:
+            assert publication.publier(c, ["14428"]) == (2, 4)
+            assert c.execute("SELECT count(*) AS n FROM publication_parentes").fetchone()["n"] == 2
+            ids = {r["nom"]: r["id"] for r in c.execute("SELECT id, nom FROM publication_personnes")}
+            enfant, _ = publication.affichage(c, ids["Émile Testier"])
+            parent, _ = publication.affichage(c, ids["Public Testier"])
+        assert [g["nom"] for g in enfant["famille"]["Parents"]] == ["Public Testier"]
+        assert [g["nom"] for g in enfant["plan"]] == ["Public Testier"]
+        assert [g["nom"] for g in parent["famille"]["Enfants"]] == ["Émile Testier"]
+        assert [g["nom"] for g in parent["plan"][0]["suite"]] == ["Émile Testier"]
     finally:
         with db.tx() as c:
             c.execute("TRUNCATE publication_identifiants, publication_personnes, publication_parentes")

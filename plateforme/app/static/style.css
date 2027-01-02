@@ -143,6 +143,8 @@ nav{margin-left:0}
 .c-entete{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .c-entete h1{font-size:27px;letter-spacing:-.02em;margin:0}
 .c-meta{color:var(--doux);margin:1px 0 0}
+.c-crumb a,.c-discret{color:inherit}.c-discret,.c-proche{text-decoration:none}
+.c-droite{margin-left:auto}.c-fin{text-align:right}.c-valeur{display:block}.c-fort{font-weight:600}.c-suite{margin:10px 0 0}
 .c-actions{margin-left:auto;display:flex;gap:8px}
 .c-btn{display:inline-block;border:1px solid var(--trait);background:var(--feuille);border-radius:8px;padding:7px 13px;font-weight:600;font-size:14px;color:var(--encre);text-decoration:none}
 .c-btn.primaire{background:var(--encre);color:#fff;border-color:var(--encre)}

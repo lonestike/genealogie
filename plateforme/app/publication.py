@@ -185,11 +185,11 @@ def affichage(c, uid):
                                               source={"lot": 1 if d["controle"] else None})
                                          for d in r["fiche"]["documents"]])
     fiches = personnes_arbre(c, list(_fermeture(c, r["id"])))
-    liens = liens_arbre(c, list(fiches))
+    liens = {(e, p) for e, p, _ in liens_arbre(c, list(fiches)) if e in fiches and p in fiches}   # un lien par preuve : une seule fois ici
+    ordre = lambda i: (fiches[i]["annee"] or 9999, fiches[i]["nom"], str(i))
     parents, enfants = defaultdict(list), defaultdict(list)
-    for e, p, _ in liens:
-        if e in fiches and p in fiches:
-            parents[e].append(p); enfants[p].append(e)
+    for e, p in sorted(liens, key=lambda x: (ordre(x[0]), ordre(x[1]))):
+        parents[e].append(p); enfants[p].append(e)
 
     def noeud(i, lien_texte, suite=()):
         return fiches[i] | {"lien": lien_texte, "suite": list(suite), "centre": i == r["id"]}
